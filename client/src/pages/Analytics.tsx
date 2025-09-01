@@ -19,7 +19,7 @@ import {
 } from "recharts";
 import Header from "@/components/Header";
 import StatCard from "@/components/StatCard";
-import { DollarSign, TrendingUp, Target, Eye } from "lucide-react";
+import { DollarSign, TrendingUp, Target, Eye, Video, Share2, Users, FileText } from "lucide-react";
 
 export default function Analytics() {
   const { toast } = useToast();
@@ -60,6 +60,16 @@ export default function Analytics() {
     retry: false,
   });
 
+  const { data: videoAnalytics } = useQuery({
+    queryKey: ["/api/analytics/videos"],
+    retry: false,
+  });
+
+  const { data: socialAnalytics } = useQuery({
+    queryKey: ["/api/analytics/social"],
+    retry: false,
+  });
+
   const COLORS = ['hsl(222, 47%, 37%)', 'hsl(217, 91%, 60%)', 'hsl(160, 84%, 39%)', 'hsl(38, 92%, 50%)'];
 
   // Mock additional analytics data
@@ -87,11 +97,50 @@ export default function Analytics() {
           iconColor="success"
         />
         <StatCard
-          title="Growth Rate"
-          value="24.3%"
-          change="+2.1% vs last month"
-          icon={TrendingUp}
+          title="Video Content"
+          value={`${videoAnalytics?.totalVideos || 0}`}
+          change={`${videoAnalytics?.recentUploads || 0} this week`}
+          icon={Video}
           iconColor="accent"
+        />
+        <StatCard
+          title="Social Posts"
+          value={`${socialAnalytics?.publishedPosts || 0}`}
+          change={`${socialAnalytics?.recentPosts || 0} this week`}
+          icon={Share2}
+          iconColor="primary"
+        />
+        <StatCard
+          title="Social Engagement"
+          value={`${socialAnalytics?.totalEngagement || 0}`}
+          change={`${socialAnalytics?.averageEngagement || 0} avg per post`}
+          icon={Eye}
+          iconColor="purple"
+        />
+      </div>
+
+      {/* Video & Social Media Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatCard
+          title="Connected Accounts"
+          value={`${socialAnalytics?.activeAccounts || 0}`}
+          change={`${socialAnalytics?.totalAccounts || 0} total`}
+          icon={Users}
+          iconColor="blue"
+        />
+        <StatCard
+          title="Ready Videos"
+          value={`${videoAnalytics?.readyVideos || 0}`}
+          change={`${videoAnalytics?.processingVideos || 0} processing`}
+          icon={Video}
+          iconColor="green"
+        />
+        <StatCard
+          title="Scheduled Posts"
+          value={`${socialAnalytics?.scheduledPosts || 0}`}
+          change={`${socialAnalytics?.draftPosts || 0} drafts`}
+          icon={FileText}
+          iconColor="orange"
         />
         <StatCard
           title="Conversion Rate"
@@ -99,13 +148,6 @@ export default function Analytics() {
           change="+0.3% vs last month"
           icon={Target}
           iconColor="primary"
-        />
-        <StatCard
-          title="Website Traffic"
-          value="8,567"
-          change="+18% vs last month"
-          icon={Eye}
-          iconColor="purple"
         />
       </div>
 

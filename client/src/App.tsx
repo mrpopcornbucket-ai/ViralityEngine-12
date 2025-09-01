@@ -11,6 +11,7 @@ import Products from "@/pages/Products";
 import Videos from "@/pages/Videos";
 import SocialAccounts from "@/pages/SocialAccounts";
 import SocialPosts from "@/pages/SocialPosts";
+import BulkScheduler from "@/pages/BulkScheduler";
 import Jobs from "@/pages/Jobs";
 import Analytics from "@/pages/Analytics";
 import Customers from "@/pages/Customers";
@@ -41,6 +42,7 @@ function Router() {
           <Route path="/videos" component={Videos} />
           <Route path="/social-accounts" component={SocialAccounts} />
           <Route path="/social-posts" component={SocialPosts} />
+          <Route path="/bulk-scheduler" component={BulkScheduler} />
           <Route path="/jobs" component={Jobs} />
           <Route path="/analytics" component={Analytics} />
           <Route path="/customers" component={Customers} />

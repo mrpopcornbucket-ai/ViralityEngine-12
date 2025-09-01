@@ -107,6 +107,36 @@ async function processVideoInBackground(videoId: string, filePath: string, userI
   }
 }
 
+// Helper function for optimal posting times
+function getOptimalPostTime(platform: string): Date {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  
+  // Optimal posting times by platform (in hours)
+  const optimalTimes = {
+    instagram: [11, 13, 17], // 11am, 1pm, 5pm
+    tiktok: [9, 12, 19], // 9am, 12pm, 7pm
+    youtube: [14, 15, 20], // 2pm, 3pm, 8pm
+    facebook: [9, 13, 15], // 9am, 1pm, 3pm
+    twitter: [8, 12, 17], // 8am, 12pm, 5pm
+    linkedin: [8, 10, 17], // 8am, 10am, 5pm
+  };
+  
+  const times = optimalTimes[platform as keyof typeof optimalTimes] || optimalTimes.instagram;
+  const randomTime = times[Math.floor(Math.random() * times.length)];
+  
+  // Schedule for next occurrence of the optimal time
+  const scheduledTime = new Date(today);
+  scheduledTime.setHours(randomTime, 0, 0, 0);
+  
+  // If the time has passed today, schedule for tomorrow
+  if (scheduledTime.getTime() <= now.getTime()) {
+    scheduledTime.setDate(scheduledTime.getDate() + 1);
+  }
+  
+  return scheduledTime;
+}
+
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
   apiVersion: "2025-08-27.basil",
 });
@@ -501,13 +531,162 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const postData = insertSocialMediaPostSchema.parse(req.body);
       const post = await storage.createSocialMediaPost({ ...postData, userId });
       
-      // TODO: Implement actual posting to social media platforms
-      // This would involve calling the respective platform APIs
+      // Simulate posting to social media platforms
+      // In a real implementation, this would call platform APIs
+      if (!postData.scheduledAt) {
+        // If posting immediately, update status to published
+        await storage.updateSocialMediaPost(post.id, {
+          status: 'published',
+          publishedAt: new Date(),
+          platformPostId: `mock_${post.id}_${Date.now()}`, // Mock external ID
+        }, userId);
+      }
       
       res.json(post);
     } catch (error) {
       console.error("Error creating social media post:", error);
       res.status(400).json({ message: "Failed to create social media post" });
+    }
+  });
+
+  // Video Analytics routes
+  app.get('/api/analytics/videos', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const videos = await storage.getVideoContent(userId);
+      
+      // Calculate video analytics
+      const totalVideos = videos.length;
+      const readyVideos = videos.filter(v => v.status === 'ready').length;
+      const totalDuration = videos.reduce((sum, v) => sum + (v.duration || 0), 0);
+      const totalSize = videos.reduce((sum, v) => sum + (v.fileSize || 0), 0);
+      
+      const analytics = {
+        totalVideos,
+        readyVideos,
+        processingVideos: videos.filter(v => v.status === 'processing').length,
+        failedVideos: videos.filter(v => v.status === 'failed').length,
+        totalDuration,
+        totalSize,
+        averageDuration: totalVideos > 0 ? Math.round(totalDuration / totalVideos) : 0,
+        recentUploads: videos.filter(v => 
+          v.createdAt && new Date(v.createdAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+        ).length,
+      };
+      
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching video analytics:", error);
+      res.status(500).json({ message: "Failed to fetch video analytics" });
+    }
+  });
+
+  // Social Media Analytics routes
+  app.get('/api/analytics/social', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const posts = await storage.getSocialMediaPosts(userId);
+      const accounts = await storage.getSocialMediaAccounts(userId);
+      
+      // Calculate social media analytics
+      const totalPosts = posts.length;
+      const publishedPosts = posts.filter(p => p.status === 'published').length;
+      const scheduledPosts = posts.filter(p => p.status === 'scheduled').length;
+      const totalAccounts = accounts.length;
+      const activeAccounts = accounts.filter(a => a.isActive).length;
+      
+      // Calculate engagement metrics (mock data for now)
+      const totalEngagement = posts.reduce((sum, post) => {
+        const engagement = post.engagement as any;
+        if (!engagement) return sum;
+        return sum + (engagement.likes || 0) + (engagement.comments || 0) + (engagement.shares || 0);
+      }, 0);
+      
+      const platformBreakdown = accounts.reduce((acc, account) => {
+        const platform = account.platform;
+        const platformPosts = posts.filter(p => p.accountId === account.id);
+        acc[platform] = {
+          accounts: (acc[platform]?.accounts || 0) + 1,
+          posts: platformPosts.length,
+          published: platformPosts.filter(p => p.status === 'published').length,
+        };
+        return acc;
+      }, {} as Record<string, any>);
+      
+      const analytics = {
+        totalPosts,
+        publishedPosts,
+        scheduledPosts,
+        draftPosts: posts.filter(p => p.status === 'draft').length,
+        totalAccounts,
+        activeAccounts,
+        totalEngagement,
+        averageEngagement: publishedPosts > 0 ? Math.round(totalEngagement / publishedPosts) : 0,
+        platformBreakdown,
+        recentPosts: posts.filter(p => 
+          p.createdAt && new Date(p.createdAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+        ).length,
+      };
+      
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching social media analytics:", error);
+      res.status(500).json({ message: "Failed to fetch social media analytics" });
+    }
+  });
+
+  // Content Scheduling routes
+  app.get('/api/scheduled-content', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const scheduledPosts = await storage.getScheduledPosts(userId);
+      res.json(scheduledPosts);
+    } catch (error) {
+      console.error("Error fetching scheduled content:", error);
+      res.status(500).json({ message: "Failed to fetch scheduled content" });
+    }
+  });
+
+  app.post('/api/schedule-bulk-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { videoId, accountIds, content, hashtags, scheduleType, timeSlots } = req.body;
+      
+      const posts = [];
+      
+      for (const accountId of accountIds) {
+        let scheduledAt;
+        
+        if (scheduleType === 'immediate') {
+          scheduledAt = new Date();
+        } else if (scheduleType === 'staggered' && timeSlots) {
+          // Stagger posts across different time slots
+          const slotIndex = accountIds.indexOf(accountId);
+          scheduledAt = new Date(timeSlots[slotIndex % timeSlots.length]);
+        } else if (scheduleType === 'optimal') {
+          // Schedule at optimal times for each platform
+          const account = await storage.getSocialMediaAccountById(accountId, userId);
+          scheduledAt = getOptimalPostTime(account?.platform || 'instagram');
+        }
+        
+        const postData = {
+          content,
+          accountId,
+          videoContentId: videoId || null,
+          hashtags: hashtags || [],
+          scheduledAt,
+          status: 'scheduled' as const,
+          userId,
+        };
+        
+        const post = await storage.createSocialMediaPost(postData);
+        posts.push(post);
+      }
+      
+      res.json({ posts, count: posts.length });
+    } catch (error) {
+      console.error("Error scheduling bulk posts:", error);
+      res.status(400).json({ message: "Failed to schedule posts" });
     }
   });
 

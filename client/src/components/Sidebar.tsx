@@ -12,7 +12,8 @@ import {
   TrendingUp,
   Video,
   Share2,
-  Send
+  Send,
+  Calendar
 } from "lucide-react";
 
 const navigation = [
@@ -21,6 +22,7 @@ const navigation = [
   { name: "Videos", href: "/videos", icon: Video },
   { name: "Social Accounts", href: "/social-accounts", icon: Share2 },
   { name: "Social Posts", href: "/social-posts", icon: Send },
+  { name: "Bulk Scheduler", href: "/bulk-scheduler", icon: Calendar },
   { name: "Jobs", href: "/jobs", icon: Settings },
   { name: "Analytics", href: "/analytics", icon: TrendingUp },
   { name: "Customers", href: "/customers", icon: Users },
