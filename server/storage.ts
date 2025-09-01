@@ -5,6 +5,9 @@ import {
   campaigns,
   jobs,
   sales,
+  socialMediaAccounts,
+  videoContent,
+  socialMediaPosts,
   type User,
   type UpsertUser,
   type Product,
@@ -17,6 +20,12 @@ import {
   type InsertJob,
   type Sale,
   type InsertSale,
+  type SocialMediaAccount,
+  type InsertSocialMediaAccount,
+  type VideoContent,
+  type InsertVideoContent,
+  type SocialMediaPost,
+  type InsertSocialMediaPost,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql, sum, count } from "drizzle-orm";
@@ -68,6 +77,27 @@ export interface IStorage {
   }>;
   getRevenueData(userId: string): Promise<{ month: string; revenue: number }[]>;
   getProductPerformance(userId: string): Promise<{ name: string; sales: number }[]>;
+  
+  // Social Media Account operations
+  getSocialMediaAccounts(userId: string): Promise<SocialMediaAccount[]>;
+  getSocialMediaAccount(id: string, userId: string): Promise<SocialMediaAccount | undefined>;
+  createSocialMediaAccount(account: InsertSocialMediaAccount & { userId: string }): Promise<SocialMediaAccount>;
+  updateSocialMediaAccount(id: string, account: Partial<InsertSocialMediaAccount>, userId: string): Promise<SocialMediaAccount>;
+  deleteSocialMediaAccount(id: string, userId: string): Promise<void>;
+  
+  // Video Content operations
+  getVideoContent(userId: string): Promise<VideoContent[]>;
+  getVideoContentById(id: string, userId: string): Promise<VideoContent | undefined>;
+  createVideoContent(video: InsertVideoContent & { userId: string }): Promise<VideoContent>;
+  updateVideoContent(id: string, video: Partial<InsertVideoContent>, userId: string): Promise<VideoContent>;
+  deleteVideoContent(id: string, userId: string): Promise<void>;
+  
+  // Social Media Posts operations
+  getSocialMediaPosts(userId: string): Promise<SocialMediaPost[]>;
+  getSocialMediaPost(id: string, userId: string): Promise<SocialMediaPost | undefined>;
+  createSocialMediaPost(post: InsertSocialMediaPost & { userId: string }): Promise<SocialMediaPost>;
+  updateSocialMediaPost(id: string, post: Partial<InsertSocialMediaPost>, userId: string): Promise<SocialMediaPost>;
+  deleteSocialMediaPost(id: string, userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -285,6 +315,90 @@ export class DatabaseStorage implements IStorage {
       .groupBy(products.id, products.name);
 
     return result.map(r => ({ name: r.name, sales: r.sales }));
+  }
+
+  // Social Media Account operations
+  async getSocialMediaAccounts(userId: string): Promise<SocialMediaAccount[]> {
+    return await db.select().from(socialMediaAccounts).where(eq(socialMediaAccounts.userId, userId)).orderBy(desc(socialMediaAccounts.createdAt));
+  }
+
+  async getSocialMediaAccount(id: string, userId: string): Promise<SocialMediaAccount | undefined> {
+    const [account] = await db.select().from(socialMediaAccounts).where(and(eq(socialMediaAccounts.id, id), eq(socialMediaAccounts.userId, userId)));
+    return account;
+  }
+
+  async createSocialMediaAccount(account: InsertSocialMediaAccount & { userId: string }): Promise<SocialMediaAccount> {
+    const [newAccount] = await db.insert(socialMediaAccounts).values(account).returning();
+    return newAccount;
+  }
+
+  async updateSocialMediaAccount(id: string, account: Partial<InsertSocialMediaAccount>, userId: string): Promise<SocialMediaAccount> {
+    const [updatedAccount] = await db
+      .update(socialMediaAccounts)
+      .set({ ...account, updatedAt: new Date() })
+      .where(and(eq(socialMediaAccounts.id, id), eq(socialMediaAccounts.userId, userId)))
+      .returning();
+    return updatedAccount;
+  }
+
+  async deleteSocialMediaAccount(id: string, userId: string): Promise<void> {
+    await db.delete(socialMediaAccounts).where(and(eq(socialMediaAccounts.id, id), eq(socialMediaAccounts.userId, userId)));
+  }
+
+  // Video Content operations
+  async getVideoContent(userId: string): Promise<VideoContent[]> {
+    return await db.select().from(videoContent).where(eq(videoContent.userId, userId)).orderBy(desc(videoContent.createdAt));
+  }
+
+  async getVideoContentById(id: string, userId: string): Promise<VideoContent | undefined> {
+    const [video] = await db.select().from(videoContent).where(and(eq(videoContent.id, id), eq(videoContent.userId, userId)));
+    return video;
+  }
+
+  async createVideoContent(video: InsertVideoContent & { userId: string }): Promise<VideoContent> {
+    const [newVideo] = await db.insert(videoContent).values(video).returning();
+    return newVideo;
+  }
+
+  async updateVideoContent(id: string, video: Partial<InsertVideoContent>, userId: string): Promise<VideoContent> {
+    const [updatedVideo] = await db
+      .update(videoContent)
+      .set({ ...video, updatedAt: new Date() })
+      .where(and(eq(videoContent.id, id), eq(videoContent.userId, userId)))
+      .returning();
+    return updatedVideo;
+  }
+
+  async deleteVideoContent(id: string, userId: string): Promise<void> {
+    await db.delete(videoContent).where(and(eq(videoContent.id, id), eq(videoContent.userId, userId)));
+  }
+
+  // Social Media Posts operations
+  async getSocialMediaPosts(userId: string): Promise<SocialMediaPost[]> {
+    return await db.select().from(socialMediaPosts).where(eq(socialMediaPosts.userId, userId)).orderBy(desc(socialMediaPosts.createdAt));
+  }
+
+  async getSocialMediaPost(id: string, userId: string): Promise<SocialMediaPost | undefined> {
+    const [post] = await db.select().from(socialMediaPosts).where(and(eq(socialMediaPosts.id, id), eq(socialMediaPosts.userId, userId)));
+    return post;
+  }
+
+  async createSocialMediaPost(post: InsertSocialMediaPost & { userId: string }): Promise<SocialMediaPost> {
+    const [newPost] = await db.insert(socialMediaPosts).values(post).returning();
+    return newPost;
+  }
+
+  async updateSocialMediaPost(id: string, post: Partial<InsertSocialMediaPost>, userId: string): Promise<SocialMediaPost> {
+    const [updatedPost] = await db
+      .update(socialMediaPosts)
+      .set({ ...post, updatedAt: new Date() })
+      .where(and(eq(socialMediaPosts.id, id), eq(socialMediaPosts.userId, userId)))
+      .returning();
+    return updatedPost;
+  }
+
+  async deleteSocialMediaPost(id: string, userId: string): Promise<void> {
+    await db.delete(socialMediaPosts).where(and(eq(socialMediaPosts.id, id), eq(socialMediaPosts.userId, userId)));
   }
 }
 

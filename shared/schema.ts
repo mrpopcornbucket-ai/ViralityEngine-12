@@ -117,6 +117,57 @@ export const sales = pgTable("sales", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Social Media Accounts table
+export const socialMediaAccounts = pgTable("social_media_accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  platform: varchar("platform", { enum: ["instagram", "tiktok", "youtube", "facebook", "twitter", "linkedin"] }).notNull(),
+  accountId: varchar("account_id").notNull(), // Platform-specific account ID
+  accountName: varchar("account_name").notNull(),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  tokenExpiresAt: timestamp("token_expires_at"),
+  isActive: boolean("is_active").default(true),
+  metadata: jsonb("metadata"), // Store platform-specific data
+  userId: varchar("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Video Content table
+export const videoContent = pgTable("video_content", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  filePath: varchar("file_path").notNull(), // Local file path
+  fileSize: integer("file_size"), // in bytes
+  duration: integer("duration"), // in seconds
+  thumbnailPath: varchar("thumbnail_path"),
+  format: varchar("format"), // mp4, avi, etc.
+  resolution: varchar("resolution"), // 1920x1080, etc.
+  status: varchar("status", { enum: ["uploading", "processing", "ready", "failed"] }).default("uploading"),
+  tags: text("tags").array(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Social Media Posts table
+export const socialMediaPosts = pgTable("social_media_posts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  content: text("content").notNull(), // Caption/description
+  videoContentId: varchar("video_content_id").references(() => videoContent.id),
+  accountId: varchar("account_id").notNull().references(() => socialMediaAccounts.id),
+  platformPostId: varchar("platform_post_id"), // ID from the platform after posting
+  scheduledAt: timestamp("scheduled_at"),
+  publishedAt: timestamp("published_at"),
+  status: varchar("status", { enum: ["draft", "scheduled", "published", "failed"] }).default("draft"),
+  engagement: jsonb("engagement"), // likes, comments, shares, views
+  hashtags: text("hashtags").array(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   products: many(products),
@@ -124,6 +175,9 @@ export const usersRelations = relations(users, ({ many }) => ({
   campaigns: many(campaigns),
   jobs: many(jobs),
   sales: many(sales),
+  socialMediaAccounts: many(socialMediaAccounts),
+  videoContent: many(videoContent),
+  socialMediaPosts: many(socialMediaPosts),
 }));
 
 export const productsRelations = relations(products, ({ one, many }) => ({
@@ -148,6 +202,22 @@ export const salesRelations = relations(sales, ({ one }) => ({
   user: one(users, { fields: [sales.userId], references: [users.id] }),
   product: one(products, { fields: [sales.productId], references: [products.id] }),
   customer: one(customers, { fields: [sales.customerId], references: [customers.id] }),
+}));
+
+export const socialMediaAccountsRelations = relations(socialMediaAccounts, ({ one, many }) => ({
+  user: one(users, { fields: [socialMediaAccounts.userId], references: [users.id] }),
+  posts: many(socialMediaPosts),
+}));
+
+export const videoContentRelations = relations(videoContent, ({ one, many }) => ({
+  user: one(users, { fields: [videoContent.userId], references: [users.id] }),
+  posts: many(socialMediaPosts),
+}));
+
+export const socialMediaPostsRelations = relations(socialMediaPosts, ({ one }) => ({
+  user: one(users, { fields: [socialMediaPosts.userId], references: [users.id] }),
+  account: one(socialMediaAccounts, { fields: [socialMediaPosts.accountId], references: [socialMediaAccounts.id] }),
+  videoContent: one(videoContent, { fields: [socialMediaPosts.videoContentId], references: [videoContent.id] }),
 }));
 
 // Insert schemas
@@ -192,6 +262,27 @@ export const insertSaleSchema = createInsertSchema(sales).omit({
   updatedAt: true,
 });
 
+export const insertSocialMediaAccountSchema = createInsertSchema(socialMediaAccounts).omit({
+  id: true,
+  userId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertVideoContentSchema = createInsertSchema(videoContent).omit({
+  id: true,
+  userId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertSocialMediaPostSchema = createInsertSchema(socialMediaPosts).omit({
+  id: true,
+  userId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
@@ -205,3 +296,9 @@ export type InsertJob = z.infer<typeof insertJobSchema>;
 export type Job = typeof jobs.$inferSelect;
 export type InsertSale = z.infer<typeof insertSaleSchema>;
 export type Sale = typeof sales.$inferSelect;
+export type InsertSocialMediaAccount = z.infer<typeof insertSocialMediaAccountSchema>;
+export type SocialMediaAccount = typeof socialMediaAccounts.$inferSelect;
+export type InsertVideoContent = z.infer<typeof insertVideoContentSchema>;
+export type VideoContent = typeof videoContent.$inferSelect;
+export type InsertSocialMediaPost = z.infer<typeof insertSocialMediaPostSchema>;
+export type SocialMediaPost = typeof socialMediaPosts.$inferSelect;

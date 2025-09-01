@@ -8,7 +8,104 @@ import {
   insertCustomerSchema,
   insertCampaignSchema,
   insertJobSchema,
+  insertSocialMediaAccountSchema,
+  insertVideoContentSchema,
+  insertSocialMediaPostSchema,
 } from "@shared/schema";
+import multer from "multer";
+import ffmpeg from "fluent-ffmpeg";
+import ffmpegStatic from "ffmpeg-static";
+import path from "path";
+import fs from "fs";
+
+// Set FFmpeg path
+if (ffmpegStatic) {
+  ffmpeg.setFfmpegPath(ffmpegStatic);
+}
+
+// Configure multer for video uploads
+const multerStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = './uploads/videos';
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'video-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({
+  storage: multerStorage,
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /mp4|avi|mkv|mov|wmv|flv|webm/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    
+    if (mimetype && extname) {
+      return cb(null, true);
+    } else {
+      cb(new Error('Only video files are allowed'));
+    }
+  }
+});
+
+// Background video processing function
+async function processVideoInBackground(videoId: string, filePath: string, userId: string) {
+  try {
+    // Generate thumbnail
+    const thumbnailDir = './uploads/thumbnails';
+    if (!fs.existsSync(thumbnailDir)) {
+      fs.mkdirSync(thumbnailDir, { recursive: true });
+    }
+    
+    const thumbnailPath = path.join(thumbnailDir, `thumb-${videoId}.jpg`);
+    
+    // Get video metadata and generate thumbnail
+    ffmpeg(filePath)
+      .screenshots({
+        timestamps: ['00:00:01'],
+        filename: `thumb-${videoId}.jpg`,
+        folder: thumbnailDir,
+        size: '320x240'
+      })
+      .on('end', async () => {
+        // Get video duration and resolution
+        ffmpeg.ffprobe(filePath, async (err, metadata) => {
+          if (!err && metadata?.format?.duration) {
+            await storage.updateVideoContent(videoId, {
+              duration: Math.round(metadata.format.duration),
+              resolution: metadata.streams[0]?.width && metadata.streams[0]?.height 
+                ? `${metadata.streams[0].width}x${metadata.streams[0].height}` 
+                : undefined,
+              thumbnailPath,
+              status: 'ready'
+            }, userId);
+          } else {
+            await storage.updateVideoContent(videoId, {
+              thumbnailPath,
+              status: 'ready'
+            }, userId);
+          }
+        });
+      })
+      .on('error', async (err) => {
+        console.error('Thumbnail generation failed:', err);
+        await storage.updateVideoContent(videoId, {
+          status: 'failed'
+        }, userId);
+      });
+  } catch (error) {
+    console.error('Video processing failed:', error);
+    await storage.updateVideoContent(videoId, {
+      status: 'failed'
+    }, userId);
+  }
+}
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
   apiVersion: "2025-08-27.basil",
@@ -279,6 +376,138 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching sales:", error);
       res.status(500).json({ message: "Failed to fetch sales" });
+    }
+  });
+
+  // Video Content routes
+  app.get('/api/videos', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const videos = await storage.getVideoContent(userId);
+      res.json(videos);
+    } catch (error) {
+      console.error("Error fetching videos:", error);
+      res.status(500).json({ message: "Failed to fetch videos" });
+    }
+  });
+
+  app.post('/api/videos/upload', isAuthenticated, upload.single('video'), async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const file = req.file;
+      
+      if (!file) {
+        return res.status(400).json({ message: "No video file provided" });
+      }
+
+      // Create initial video record
+      const videoData = {
+        title: req.body.title || file.originalname,
+        description: req.body.description || '',
+        filePath: file.path,
+        fileSize: file.size,
+        format: path.extname(file.originalname).substring(1),
+        status: 'processing' as const,
+        tags: req.body.tags ? req.body.tags.split(',').map((tag: string) => tag.trim()) : [],
+        userId,
+      };
+
+      const video = await storage.createVideoContent(videoData);
+
+      // Process video in background (generate thumbnail, get metadata)
+      processVideoInBackground(video.id, file.path, userId);
+
+      res.json(video);
+    } catch (error) {
+      console.error("Error uploading video:", error);
+      res.status(500).json({ message: "Failed to upload video" });
+    }
+  });
+
+  app.delete('/api/videos/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const video = await storage.getVideoContentById(req.params.id, userId);
+      
+      if (video && video.filePath) {
+        // Delete physical file
+        if (fs.existsSync(video.filePath)) {
+          fs.unlinkSync(video.filePath);
+        }
+        // Delete thumbnail if exists
+        if (video.thumbnailPath && fs.existsSync(video.thumbnailPath)) {
+          fs.unlinkSync(video.thumbnailPath);
+        }
+      }
+      
+      await storage.deleteVideoContent(req.params.id, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting video:", error);
+      res.status(500).json({ message: "Failed to delete video" });
+    }
+  });
+
+  // Social Media Account routes
+  app.get('/api/social-accounts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const accounts = await storage.getSocialMediaAccounts(userId);
+      res.json(accounts);
+    } catch (error) {
+      console.error("Error fetching social media accounts:", error);
+      res.status(500).json({ message: "Failed to fetch social media accounts" });
+    }
+  });
+
+  app.post('/api/social-accounts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const accountData = insertSocialMediaAccountSchema.parse(req.body);
+      const account = await storage.createSocialMediaAccount({ ...accountData, userId });
+      res.json(account);
+    } catch (error) {
+      console.error("Error creating social media account:", error);
+      res.status(400).json({ message: "Failed to create social media account" });
+    }
+  });
+
+  app.delete('/api/social-accounts/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      await storage.deleteSocialMediaAccount(req.params.id, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting social media account:", error);
+      res.status(500).json({ message: "Failed to delete social media account" });
+    }
+  });
+
+  // Social Media Posts routes
+  app.get('/api/social-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const posts = await storage.getSocialMediaPosts(userId);
+      res.json(posts);
+    } catch (error) {
+      console.error("Error fetching social media posts:", error);
+      res.status(500).json({ message: "Failed to fetch social media posts" });
+    }
+  });
+
+  app.post('/api/social-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const postData = insertSocialMediaPostSchema.parse(req.body);
+      const post = await storage.createSocialMediaPost({ ...postData, userId });
+      
+      // TODO: Implement actual posting to social media platforms
+      // This would involve calling the respective platform APIs
+      
+      res.json(post);
+    } catch (error) {
+      console.error("Error creating social media post:", error);
+      res.status(400).json({ message: "Failed to create social media post" });
     }
   });
 

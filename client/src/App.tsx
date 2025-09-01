@@ -8,6 +8,9 @@ import NotFound from "@/pages/not-found";
 import Landing from "@/pages/Landing";
 import Dashboard from "@/pages/Dashboard";
 import Products from "@/pages/Products";
+import Videos from "@/pages/Videos";
+import SocialAccounts from "@/pages/SocialAccounts";
+import SocialPosts from "@/pages/SocialPosts";
 import Jobs from "@/pages/Jobs";
 import Analytics from "@/pages/Analytics";
 import Customers from "@/pages/Customers";
@@ -35,6 +38,9 @@ function Router() {
         <Layout>
           <Route path="/" component={Dashboard} />
           <Route path="/products" component={Products} />
+          <Route path="/videos" component={Videos} />
+          <Route path="/social-accounts" component={SocialAccounts} />
+          <Route path="/social-posts" component={SocialPosts} />
           <Route path="/jobs" component={Jobs} />
           <Route path="/analytics" component={Analytics} />
           <Route path="/customers" component={Customers} />
