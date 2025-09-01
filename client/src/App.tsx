@@ -19,6 +19,8 @@ import Customers from "@/pages/Customers";
 import Campaigns from "@/pages/Campaigns";
 import Settings from "@/pages/Settings";
 import Checkout from "@/pages/Checkout";
+import Secrets from "@/pages/Secrets";
+import CaptionTemplatesPage from "@/pages/CaptionTemplates";
 import Layout from "@/components/Layout";
 
 function Router() {
@@ -51,6 +53,8 @@ function Router() {
           <Route path="/campaigns" component={Campaigns} />
           <Route path="/settings" component={Settings} />
           <Route path="/checkout" component={Checkout} />
+          <Route path="/secrets" component={Secrets} />
+          <Route path="/caption-templates" component={CaptionTemplatesPage} />
         </Layout>
       )}
       <Route component={NotFound} />

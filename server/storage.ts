@@ -97,6 +97,12 @@ export interface IStorage {
   // Legacy Link operations
   createLink(link: InsertLink & { userId: string }): Promise<Link>;
   getLinks(userId: string): Promise<Link[]>;
+
+  // Scheduler operations
+  getAllScheduledPosts(): Promise<Post[]>;
+
+  // Order operations
+  createOrder(order: InsertOrder & { userId: string }): Promise<Order>;
   getLink(id: string, userId: string): Promise<Link | undefined>;
   getLinkByShortCode(shortCode: string): Promise<Link | undefined>;
   incrementLinkClicks(id: string): Promise<void>;
@@ -335,6 +341,17 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAccount(id: string, userId: string): Promise<void> {
     await db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
+  }
+
+  // Scheduler operations
+  async getAllScheduledPosts(): Promise<Post[]> {
+    return await db.select().from(posts).where(eq(posts.status, 'scheduled'));
+  }
+
+  // Order operations
+  async createOrder(order: InsertOrder & { userId: string }): Promise<Order> {
+    const [newOrder] = await db.insert(orders).values(order).returning();
+    return newOrder;
   }
 
   // Smart Link operations

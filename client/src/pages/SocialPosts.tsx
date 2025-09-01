@@ -33,10 +33,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Send, Calendar, CheckCircle, Clock, XCircle } from "lucide-react";
+import { Plus, Send, Calendar, CheckCircle, Clock, XCircle, Video, ImageIcon } from "lucide-react";
 import { SiInstagram, SiTiktok, SiYoutube, SiFacebook, SiX, SiLinkedin } from "react-icons/si";
 import Header from "@/components/Header";
-import type { SocialPost, Account, Asset } from "@shared/sqlite-schema";
+import type { Post, Account, Asset } from "@shared/sqlite-schema";
 
 export default function SocialPosts() {
   const { toast } = useToast();
@@ -58,7 +58,7 @@ export default function SocialPosts() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const { data: posts, isLoading: postsLoading } = useQuery<SocialPost[]>({
+  const { data: posts, isLoading: postsLoading } = useQuery<Post[]>({
     queryKey: ["/api/social-posts"],
     retry: false,
   });
@@ -111,17 +111,17 @@ export default function SocialPosts() {
     const formData = new FormData(e.currentTarget);
     const postData = {
       content: formData.get('content') as string,
-      platforms: [formData.get('accountId') as string], // Convert single account to platforms array
+      accountId: formData.get('accountId') as string,
       assetId: formData.get('assetId') as string || null,
       hashtags: (formData.get('hashtags') as string)?.split(',').map(tag => tag.trim()).filter(Boolean) || [],
-      scheduledFor: formData.get('scheduledFor') ? new Date(formData.get('scheduledFor') as string) : null,
+      scheduledAt: formData.get('scheduledFor') ? new Date(formData.get('scheduledFor') as string) : null,
       status: formData.get('scheduledFor') ? 'scheduled' : 'draft',
     };
 
     createPostMutation.mutate(postData);
   };
 
-  const getPlatformIcon = (platform: string) => {
+  const getPlatformIcon = (platform: string): JSX.Element => {
     switch (platform) {
       case "instagram":
         return <SiInstagram className="w-4 h-4 text-pink-600" />;
@@ -163,7 +163,7 @@ export default function SocialPosts() {
     );
   }
 
-  const activeAccounts = accounts?.filter(acc => acc.status === 'active') || [];
+  const activeAccounts = accounts?.filter(acc => acc.isActive) || [];
   const readyAssets = assets?.filter(asset => asset.status === 'ready') || [];
 
   return (
@@ -230,7 +230,7 @@ export default function SocialPosts() {
                             {asset.type === 'video' ? (
                               <Video className="w-4 h-4" />
                             ) : (
-                              <Image className="w-4 h-4" />
+                              <ImageIcon className="w-4 h-4" />
                             )}
                             <span>{asset.title}</span>
                           </div>
@@ -336,25 +336,31 @@ export default function SocialPosts() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center space-x-1" data-testid={`text-platforms-${post.id}`}>
-                          {post.platforms.map(platform => getPlatformIcon(platform))}
-                          <span className="text-sm ml-2">{post.platforms.length} platforms</span>
+                          {(() => {
+                            const account = accounts?.find(acc => acc.id === post.accountId);
+                            return account ? getPlatformIcon(account.platform) : <div className="w-4 h-4 bg-gray-400 rounded" />;
+                          })()}
+                          <span className="text-sm ml-2">{(() => {
+                            const account = accounts?.find(acc => acc.id === post.accountId);
+                            return account?.accountName ?? 'Unknown';
+                          })()}</span>
                         </div>
                       </TableCell>
                       <TableCell data-testid={`status-post-${post.id}`}>{getStatusBadge(post.status)}</TableCell>
                       <TableCell data-testid={`text-scheduled-${post.id}`}>
-                        {post.scheduledFor ? new Date(post.scheduledFor).toLocaleString() : '-'}
+                        {post.scheduledAt ? new Date(post.scheduledAt).toLocaleString() : '-'}
                       </TableCell>
                       <TableCell data-testid={`text-engagement-${post.id}`}>
-                        {post.metrics ? (
+                        {post.engagement ? (
                           <div className="text-sm">
-                            👁️ {(post.metrics as any).views || 0} | 
-                            ❤️ {(post.metrics as any).likes || 0} | 
-                            💬 {(post.metrics as any).comments || 0}
+                            👁️ {(post.engagement as any).views || 0} | 
+                            ❤️ {(post.engagement as any).likes || 0} | 
+                            💬 {(post.engagement as any).comments || 0}
                           </div>
                         ) : '-'}
                       </TableCell>
                       <TableCell data-testid={`text-post-created-${post.id}`}>
-                        {new Date(post.createdAt).toLocaleDateString()}
+                        {post.createdAt ? new Date(post.createdAt).toLocaleDateString() : '-'}
                       </TableCell>
                     </TableRow>
                   );

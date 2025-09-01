@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 interface HeaderProps {
   title?: string;
   description?: string;
+  action?: React.ReactNode;
 }
 
-export default function Header({ title = "Dashboard", description = "Track your marketing performance and revenue growth" }: HeaderProps) {
+export default function Header({ title = "Dashboard", description = "Track your marketing performance and revenue growth", action }: HeaderProps) {
   return (
     <header className="bg-card border-b border-border px-6 py-4 flex items-center justify-between">
       <div>
@@ -14,6 +15,7 @@ export default function Header({ title = "Dashboard", description = "Track your 
         <p className="text-muted-foreground" data-testid="page-description">{description}</p>
       </div>
       <div className="flex items-center space-x-4">
+        {action}
         <Button variant="ghost" size="icon" data-testid="button-notifications">
           <Bell className="w-5 h-5" />
         </Button>

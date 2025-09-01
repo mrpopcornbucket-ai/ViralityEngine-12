@@ -1,0 +1,113 @@
+5) Auto-Ads Booster (optional but built-in)
+
+
+Add an “Promote with Ads” toggle in the campaign wizard:
+
+Meta Ads (IG/FB): use Marketing API to create a campaign/adset/ad to promote the posted Reel with a daily budget and goal (traffic or conversions). Fields: META_AD_ACCOUNT_ID, META_PIXEL_ID.
+
+TikTok Ads: promote the posted video with budget + objective. Fields: TIKTOK_ADVERTISER_ID.
+
+YouTube Ads: promote the Short via Google Ads API. Fields: GOOGLE_ADS_CUSTOMER_ID.
+
+Ad creation must be off by default; only run when user toggles on and all required keys exist. Save ad ids in campaigns table.
+
+
+
+6) Marketplace & Checkout
+In Products: for each product, store title, price, currency, image, inventory, product_url.
+
+If Stripe is configured (STRIPE_SECRET_KEY), auto-create Checkout Sessions and return cta_url per product; otherwise, use the provided Shopify product URL.
+
+After successful payment (Stripe webhook), create an order record and (if SHIPPO_TOKEN exists) create a label (Shippo API) and store tracking_url.
+
+
+
+7) Analytics Dashboard (single pane)
+
+
+Add an Analytics tab showing per-campaign and per-post metrics:
+
+Social metrics (via platform Insights APIs): impressions, views, likes, comments, saves, shares, CTR (clicks on smart link).
+
+Sales metrics: sessions, checkouts started, conversions, revenue (from Stripe/Shopify webhooks).
+
+Attribution: map each sale to the last clicked post using the UTM + smart link id.
+
+Show ROAS when ads are enabled (cost from ad APIs vs revenue from Stripe).
+
+Add an “Auto-Scale” rule: if a post crosses thresholds (e.g., CTR > 2% and CPA < target), increase daily ad budget by +20% (cap configurable).
+
+
+
+8) Scheduler (no Redis)
+Use node-cron timers (or setInterval with persistence) to:
+
+Run scheduled posts at the exact times.
+
+Pull fresh metrics every hour.
+
+Apply Auto-Scale rules daily.
+
+Persist schedules in SQLite so jobs survive restarts. Provide a “Run Now” button for manual trigger.
+
+
+
+9) Compliance Guardrails (must-have)
+No auto-DMs unless the platform’s official API and user permission support it.
+
+Respect rate limits and content policies.
+
+Surface errors clearly (token expired, permission missing, ad rejected).
+
+Log all outgoing API calls for audit.
+
+
+
+10) Webhooks & Secrets
+Webhooks:
+
+POST /webhooks/stripe for payment events,
+
+POST /webhooks/meta (if needed for subscription events),
+
+POST /webhooks/tiktok / POST /webhooks/youtube (if available).
+
+Add a Secrets checklist page that turns green when all required keys are present:
+
+STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+
+SHIPPO_TOKEN (optional)
+
+META_APP_ID, META_APP_SECRET, META_PAGE_ID, IG_BUSINESS_ID, META_ACCESS_TOKEN, META_AD_ACCOUNT_ID, META_PIXEL_ID
+
+TIKTOK_APP_ID, TIKTOK_APP_SECRET, TIKTOK_ACCESS_TOKEN, TIKTOK_ADVERTISER_ID
+
+GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, GOOGLE_ADS_CUSTOMER_ID, YOUTUBE_API_KEY, YT_CHANNEL_ID
+
+REDDIT_CLIENT_ID, REDDIT_SECRET, REDDIT_REFRESH_TOKEN, REDDIT_USERNAME
+
+BASE_URL (app origin for webhooks and smart links)
+
+
+
+11) One-Click E2E Test (from Dashboard)
+
+
+Add a “Test Autopilot” button that:
+
+Uploads a sample image, attaches “Buy Now” CTA to a test product priced $1 (Stripe test mode).
+
+Posts to YouTube + Reddit (easiest approvals) immediately.
+
+Creates a $1 test ad (if Meta credentials exist) for 24 hours.
+
+Generates a summary card: post permalinks, ad ids, smart link clicks, and (if you complete checkout) the test order + label URL.
+
+
+
+12) UX polish
+In “Social Posts”, show a timeline of upcoming and past posts with status and errors.
+
+In “Videos”, allow caption templates with variables: {status_badge}, {cta}, {price}, {link}.
+
+In “Analytics”, allow export CSV for posts, ads, and sales.

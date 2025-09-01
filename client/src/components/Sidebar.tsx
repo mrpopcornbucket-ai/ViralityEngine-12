@@ -14,7 +14,9 @@ import {
   Share2,
   Send,
   Calendar,
-  Upload
+  Upload,
+  Key,
+  FileText
 } from "lucide-react";
 
 const navigation = [
@@ -24,11 +26,13 @@ const navigation = [
   { name: "Videos", href: "/videos", icon: Video },
   { name: "Social Accounts", href: "/social-accounts", icon: Share2 },
   { name: "Social Posts", href: "/social-posts", icon: Send },
+  { name: "Caption Templates", href: "/caption-templates", icon: FileText },
   { name: "Bulk Scheduler", href: "/bulk-scheduler", icon: Calendar },
   { name: "Jobs", href: "/jobs", icon: Settings },
   { name: "Analytics", href: "/analytics", icon: TrendingUp },
   { name: "Customers", href: "/customers", icon: Users },
   { name: "Campaigns", href: "/campaigns", icon: Megaphone },
+  { name: "Secrets", href: "/secrets", icon: Key },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

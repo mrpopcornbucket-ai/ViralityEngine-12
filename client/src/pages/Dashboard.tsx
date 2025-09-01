@@ -30,6 +30,8 @@ import {
   Cell,
 } from "recharts";
 import type { Job } from "@shared/schema";
+import TestDashboard from "@/components/TestDashboard";
+import TimelineView from "@/components/TimelineView";
 
 // Define interfaces for the dashboard data
 interface DashboardStats {
@@ -293,6 +295,12 @@ export default function Dashboard() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Timeline and Testing */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <TimelineView />
+        <TestDashboard />
       </div>
     </div>
   );

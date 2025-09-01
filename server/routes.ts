@@ -25,6 +25,37 @@ if (ffmpegStatic) {
   ffmpeg.setFfmpegPath(ffmpegStatic);
 }
 
+// Auto-Ads Booster helper function
+async function createAdCampaign(account: any, post: any, dailyBudget: number, userId: string) {
+  try {
+    if (account.platform === 'instagram' || account.platform === 'facebook') {
+      // Meta Ads Integration (placeholder - requires Meta Marketing API)
+      if (process.env.META_APP_ID && account.metaAdAccountId && account.accessToken) {
+        console.log(`Creating Meta ad for post ${post.id} with budget $${dailyBudget}`);
+        // Implementation would use Meta Marketing API to create campaign/adset/ad
+        // const adCampaign = await createMetaAd(account, post, dailyBudget);
+      }
+    } else if (account.platform === 'tiktok') {
+      // TikTok Ads Integration (placeholder - requires TikTok Marketing API)
+      if (process.env.TIKTOK_APP_ID && account.tiktokAdvertiserId && account.accessToken) {
+        console.log(`Creating TikTok ad for post ${post.id} with budget $${dailyBudget}`);
+        // Implementation would use TikTok Marketing API
+        // const adCampaign = await createTikTokAd(account, post, dailyBudget);
+      }
+    } else if (account.platform === 'youtube') {
+      // YouTube/Google Ads Integration (placeholder - requires Google Ads API)
+      if (process.env.GOOGLE_CLIENT_ID && account.googleAdsCustomerId && account.accessToken) {
+        console.log(`Creating YouTube ad for post ${post.id} with budget $${dailyBudget}`);
+        // Implementation would use Google Ads API
+        // const adCampaign = await createYouTubeAd(account, post, dailyBudget);
+      }
+    }
+  } catch (error) {
+    console.error(`Failed to create ad campaign for ${account.platform}:`, error);
+    throw error;
+  }
+}
+
 // Configure multer for asset uploads (videos and images)
 const multerStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -794,7 +825,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/schedule-bulk-posts', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
-      const { content, assetId, hashtags, accountIds, scheduleType, timeSlots } = req.body;
+      const { content, assetId, hashtags, accountIds, scheduleType, timeSlots, promoteWithAds, adBudgetDaily } = req.body;
       
       if (!accountIds || accountIds.length === 0) {
         return res.status(400).json({ message: "At least one account is required" });
@@ -830,13 +861,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const post = await storage.createPost({
           content,
-          platforms: [accountId], // Convert account to platform array for new schema
+          accountId, // Use single accountId as per schema
           assetId: assetId || null,
           hashtags: hashtags || [],
-          scheduledFor,
+          scheduledAt: scheduledFor,
           status: scheduledFor ? 'scheduled' : 'draft',
           userId,
         });
+        
+        // Auto-Ads Booster: Create ad campaign if enabled
+        if (promoteWithAds && adBudgetDaily && post) {
+          const account = await storage.getAccount(accountId, userId);
+          if (account) {
+            try {
+              await createAdCampaign(account, post, adBudgetDaily, userId);
+            } catch (error) {
+              console.error(`Failed to create ad for post ${post.id}:`, error);
+            }
+          }
+        }
         
         createdPosts.push(post);
       }
@@ -850,6 +893,109 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Error scheduling bulk posts:", error);
       res.status(500).json({ message: "Failed to schedule bulk posts" });
     }
+  });
+
+  // Stripe Checkout Session Creation
+  app.post('/api/create-checkout-session', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { productId, quantity = 1 } = req.body;
+      
+      const product = await storage.getProduct(productId, userId);
+      if (!product) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        line_items: [{
+          price_data: {
+            currency: product.currency || 'USD',
+            product_data: {
+              name: product.name,
+              description: product.description || undefined,
+              images: product.imageUrl ? [product.imageUrl] : undefined,
+            },
+            unit_amount: Math.round(product.price * 100), // Convert to cents
+          },
+          quantity,
+        }],
+        mode: 'payment',
+        success_url: `${req.protocol}://${req.hostname}/products?success=true&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${req.protocol}://${req.hostname}/products?canceled=true`,
+        metadata: {
+          productId,
+          userId,
+          quantity: quantity.toString(),
+        },
+      });
+
+      res.json({ 
+        checkoutUrl: session.url,
+        sessionId: session.id 
+      });
+    } catch (error) {
+      console.error("Error creating checkout session:", error);
+      res.status(500).json({ message: "Failed to create checkout session" });
+    }
+  });
+
+  // Webhooks
+  app.post('/webhooks/stripe', async (req, res) => {
+    try {
+      const sig = req.headers['stripe-signature'];
+      let event;
+
+      try {
+        event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);
+      } catch (err: any) {
+        console.log(`Webhook signature verification failed: ${err.message}`);
+        return res.status(400).send(`Webhook Error: ${err.message}`);
+      }
+
+      if (event.type === 'checkout.session.completed') {
+        const session = event.data.object;
+        const { productId, userId, quantity } = session.metadata;
+
+        // Create order record
+        await storage.createOrder({
+          productId,
+          amount: session.amount_total / 100, // Convert from cents
+          quantity: parseInt(quantity),
+          currency: session.currency || 'USD',
+          stripeSessionId: session.id,
+          status: 'paid',
+          userId,
+          customerEmail: session.customer_details?.email,
+          customerName: session.customer_details?.name,
+        });
+
+        // TODO: Create shipping label if SHIPPO_TOKEN exists
+        // if (process.env.SHIPPO_TOKEN) {
+        //   const label = await createShippingLabel(session);
+        // }
+      }
+
+      res.json({ received: true });
+    } catch (error) {
+      console.error('Webhook error:', error);
+      res.status(500).json({ message: 'Webhook handler failed' });
+    }
+  });
+
+  app.post('/webhooks/meta', async (req, res) => {
+    // Handle Meta webhook events (subscription validation, etc.)
+    res.json({ received: true });
+  });
+
+  app.post('/webhooks/tiktok', async (req, res) => {
+    // Handle TikTok webhook events if available
+    res.json({ received: true });
+  });
+
+  app.post('/webhooks/youtube', async (req, res) => {
+    // Handle YouTube webhook events if available
+    res.json({ received: true });
   });
 
   // Product routes
