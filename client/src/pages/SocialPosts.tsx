@@ -36,7 +36,7 @@ import {
 import { Plus, Send, Calendar, CheckCircle, Clock, XCircle } from "lucide-react";
 import { SiInstagram, SiTiktok, SiYoutube, SiFacebook, SiX, SiLinkedin } from "react-icons/si";
 import Header from "@/components/Header";
-import type { SocialMediaPost, SocialMediaAccount, VideoContent } from "@shared/schema";
+import type { SocialPost, Account, Asset } from "@shared/sqlite-schema";
 
 export default function SocialPosts() {
   const { toast } = useToast();
@@ -58,18 +58,18 @@ export default function SocialPosts() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const { data: posts, isLoading: postsLoading } = useQuery<SocialMediaPost[]>({
+  const { data: posts, isLoading: postsLoading } = useQuery<SocialPost[]>({
     queryKey: ["/api/social-posts"],
     retry: false,
   });
 
-  const { data: accounts } = useQuery<SocialMediaAccount[]>({
-    queryKey: ["/api/social-accounts"],
+  const { data: accounts } = useQuery<Account[]>({
+    queryKey: ["/api/accounts"],
     retry: false,
   });
 
-  const { data: videos } = useQuery<VideoContent[]>({
-    queryKey: ["/api/videos"],
+  const { data: assets } = useQuery<Asset[]>({
+    queryKey: ["/api/assets"],
     retry: false,
   });
 
@@ -111,11 +111,11 @@ export default function SocialPosts() {
     const formData = new FormData(e.currentTarget);
     const postData = {
       content: formData.get('content') as string,
-      accountId: formData.get('accountId') as string,
-      videoContentId: formData.get('videoContentId') as string || null,
+      platforms: [formData.get('accountId') as string], // Convert single account to platforms array
+      assetId: formData.get('assetId') as string || null,
       hashtags: (formData.get('hashtags') as string)?.split(',').map(tag => tag.trim()).filter(Boolean) || [],
-      scheduledAt: formData.get('scheduledAt') ? new Date(formData.get('scheduledAt') as string) : null,
-      status: formData.get('scheduledAt') ? 'scheduled' : 'draft',
+      scheduledFor: formData.get('scheduledFor') ? new Date(formData.get('scheduledFor') as string) : null,
+      status: formData.get('scheduledFor') ? 'scheduled' : 'draft',
     };
 
     createPostMutation.mutate(postData);
@@ -163,8 +163,8 @@ export default function SocialPosts() {
     );
   }
 
-  const activeAccounts = accounts?.filter(acc => acc.isActive) || [];
-  const readyVideos = videos?.filter(video => video.status === 'ready') || [];
+  const activeAccounts = accounts?.filter(acc => acc.status === 'active') || [];
+  const readyAssets = assets?.filter(asset => asset.status === 'ready') || [];
 
   return (
     <div className="space-y-6">
@@ -217,16 +217,23 @@ export default function SocialPosts() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="videoContentId">Video (Optional)</Label>
-                  <Select name="videoContentId">
-                    <SelectTrigger data-testid="select-video">
-                      <SelectValue placeholder="Select video (optional)" />
+                  <Label htmlFor="assetId">Media Asset (Optional)</Label>
+                  <Select name="assetId">
+                    <SelectTrigger data-testid="select-asset">
+                      <SelectValue placeholder="Select asset (optional)" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">No video</SelectItem>
-                      {readyVideos.map((video) => (
-                        <SelectItem key={video.id} value={video.id}>
-                          {video.title}
+                      <SelectItem value="">No asset</SelectItem>
+                      {readyAssets.map((asset) => (
+                        <SelectItem key={asset.id} value={asset.id}>
+                          <div className="flex items-center space-x-2">
+                            {asset.type === 'video' ? (
+                              <Video className="w-4 h-4" />
+                            ) : (
+                              <Image className="w-4 h-4" />
+                            )}
+                            <span>{asset.title}</span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -242,10 +249,10 @@ export default function SocialPosts() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="scheduledAt">Schedule (Optional)</Label>
+                  <Label htmlFor="scheduledFor">Schedule (Optional)</Label>
                   <Input
-                    id="scheduledAt"
-                    name="scheduledAt"
+                    id="scheduledFor"
+                    name="scheduledFor"
                     type="datetime-local"
                     data-testid="input-schedule-time"
                   />
@@ -315,7 +322,6 @@ export default function SocialPosts() {
               </TableHeader>
               <TableBody>
                 {posts.map((post) => {
-                  const account = accounts?.find(acc => acc.id === post.accountId);
                   return (
                     <TableRow key={post.id} data-testid={`row-post-${post.id}`}>
                       <TableCell className="max-w-xs">
@@ -329,23 +335,21 @@ export default function SocialPosts() {
                         )}
                       </TableCell>
                       <TableCell>
-                        {account && (
-                          <div className="flex items-center space-x-2" data-testid={`text-account-${post.id}`}>
-                            {getPlatformIcon(account.platform)}
-                            <span className="text-sm">{account.accountName}</span>
-                          </div>
-                        )}
+                        <div className="flex items-center space-x-1" data-testid={`text-platforms-${post.id}`}>
+                          {post.platforms.map(platform => getPlatformIcon(platform))}
+                          <span className="text-sm ml-2">{post.platforms.length} platforms</span>
+                        </div>
                       </TableCell>
                       <TableCell data-testid={`status-post-${post.id}`}>{getStatusBadge(post.status)}</TableCell>
                       <TableCell data-testid={`text-scheduled-${post.id}`}>
-                        {post.scheduledAt ? new Date(post.scheduledAt).toLocaleString() : '-'}
+                        {post.scheduledFor ? new Date(post.scheduledFor).toLocaleString() : '-'}
                       </TableCell>
                       <TableCell data-testid={`text-engagement-${post.id}`}>
-                        {post.engagement ? (
+                        {post.metrics ? (
                           <div className="text-sm">
-                            👁️ {(post.engagement as any).views || 0} | 
-                            ❤️ {(post.engagement as any).likes || 0} | 
-                            💬 {(post.engagement as any).comments || 0}
+                            👁️ {(post.metrics as any).views || 0} | 
+                            ❤️ {(post.metrics as any).likes || 0} | 
+                            💬 {(post.metrics as any).comments || 0}
                           </div>
                         ) : '-'}
                       </TableCell>

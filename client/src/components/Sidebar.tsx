@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
-import type { User as UserType } from "@shared/schema";
+import type { User as UserType } from "@shared/sqlite-schema";
 import { 
   Rocket, 
   BarChart3, 
@@ -13,12 +13,14 @@ import {
   Video,
   Share2,
   Send,
-  Calendar
+  Calendar,
+  Upload
 } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: BarChart3 },
   { name: "Products", href: "/products", icon: Package },
+  { name: "Assets", href: "/assets", icon: Upload },
   { name: "Videos", href: "/videos", icon: Video },
   { name: "Social Accounts", href: "/social-accounts", icon: Share2 },
   { name: "Social Posts", href: "/social-posts", icon: Send },

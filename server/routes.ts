@@ -8,10 +8,12 @@ import {
   insertCustomerSchema,
   insertCampaignSchema,
   insertJobSchema,
-  insertSocialMediaAccountSchema,
-  insertVideoContentSchema,
-  insertSocialMediaPostSchema,
-} from "@shared/schema";
+  insertAccountSchema,
+  insertAssetSchema,
+  insertPostSchema,
+  insertSmartLinkSchema,
+  insertLinkClickSchema,
+} from "@shared/sqlite-schema";
 import multer from "multer";
 import ffmpeg from "fluent-ffmpeg";
 import ffmpegStatic from "ffmpeg-static";
@@ -23,10 +25,10 @@ if (ffmpegStatic) {
   ffmpeg.setFfmpegPath(ffmpegStatic);
 }
 
-// Configure multer for video uploads
+// Configure multer for asset uploads (videos and images)
 const multerStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = './uploads/videos';
+    const uploadDir = './uploads/assets';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -34,7 +36,8 @@ const multerStorage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, 'video-' + uniqueSuffix + path.extname(file.originalname));
+    const assetType = file.mimetype.startsWith('video/') ? 'video' : 'image';
+    cb(null, `${assetType}-${uniqueSuffix}${path.extname(file.originalname)}`);
   }
 });
 
@@ -42,67 +45,91 @@ const upload = multer({
   storage: multerStorage,
   limits: { fileSize: 100 * 1024 * 1024 }, // 100MB
   fileFilter: (req, file, cb) => {
-    const allowedTypes = /mp4|avi|mkv|mov|wmv|flv|webm/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
+    const videoTypes = /mp4|avi|mkv|mov|wmv|flv|webm/;
+    const imageTypes = /jpeg|jpg|png|gif|webp/;
+    const ext = path.extname(file.originalname).toLowerCase();
     
-    if (mimetype && extname) {
+    const isVideo = videoTypes.test(ext) || file.mimetype.startsWith('video/');
+    const isImage = imageTypes.test(ext) || file.mimetype.startsWith('image/');
+    
+    if (isVideo || isImage) {
       return cb(null, true);
     } else {
-      cb(new Error('Only video files are allowed'));
+      cb(new Error('Only video and image files are allowed'));
     }
   }
 });
 
-// Background video processing function
-async function processVideoInBackground(videoId: string, filePath: string, userId: string) {
+// Background asset processing function
+async function processAssetInBackground(assetId: string, filePath: string, assetType: 'video' | 'image', userId: string) {
   try {
-    // Generate thumbnail
     const thumbnailDir = './uploads/thumbnails';
     if (!fs.existsSync(thumbnailDir)) {
       fs.mkdirSync(thumbnailDir, { recursive: true });
     }
     
-    const thumbnailPath = path.join(thumbnailDir, `thumb-${videoId}.jpg`);
+    const thumbnailPath = path.join(thumbnailDir, `thumb-${assetId}.jpg`);
+    let duration: number | undefined;
+    let resolution: string | undefined;
     
-    // Get video metadata and generate thumbnail
-    ffmpeg(filePath)
-      .screenshots({
-        timestamps: ['00:00:01'],
-        filename: `thumb-${videoId}.jpg`,
-        folder: thumbnailDir,
-        size: '320x240'
-      })
-      .on('end', async () => {
-        // Get video duration and resolution
-        ffmpeg.ffprobe(filePath, async (err, metadata) => {
-          if (!err && metadata?.format?.duration) {
-            await storage.updateVideoContent(videoId, {
-              duration: Math.round(metadata.format.duration),
-              resolution: metadata.streams[0]?.width && metadata.streams[0]?.height 
-                ? `${metadata.streams[0].width}x${metadata.streams[0].height}` 
-                : undefined,
-              thumbnailPath,
-              status: 'ready'
-            }, userId);
-          } else {
-            await storage.updateVideoContent(videoId, {
-              thumbnailPath,
-              status: 'ready'
-            }, userId);
-          }
-        });
-      })
-      .on('error', async (err) => {
-        console.error('Thumbnail generation failed:', err);
-        await storage.updateVideoContent(videoId, {
-          status: 'failed'
-        }, userId);
+    if (assetType === 'video') {
+      // Process video: generate thumbnail and get metadata
+      await new Promise<void>((resolve, reject) => {
+        ffmpeg(filePath)
+          .screenshots({
+            timestamps: ['00:00:01'],
+            filename: `thumb-${assetId}.jpg`,
+            folder: thumbnailDir,
+            size: '320x240'
+          })
+          .on('end', () => resolve())
+          .on('error', reject);
       });
+      
+      // Get video metadata
+      await new Promise<void>((resolve, reject) => {
+        ffmpeg.ffprobe(filePath, (err, metadata) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+          
+          const videoStream = metadata.streams.find(s => s.codec_type === 'video');
+          if (videoStream) {
+            duration = metadata.format.duration;
+            resolution = `${videoStream.width}x${videoStream.height}`;
+          }
+          resolve();
+        });
+      });
+    } else {
+      // Process image: create thumbnail using sharp
+      const sharp = require('sharp');
+      await sharp(filePath)
+        .resize(320, 240, { fit: 'cover' })
+        .jpeg({ quality: 80 })
+        .toFile(thumbnailPath);
+      
+      // Get image metadata
+      const metadata = await sharp(filePath).metadata();
+      resolution = `${metadata.width}x${metadata.height}`;
+    }
+    
+    // Update asset with processing results
+    await storage.updateAsset(assetId, {
+      status: 'ready',
+      thumbnailPath,
+      duration,
+      resolution,
+    }, userId);
+    
+    console.log(`Asset ${assetId} processed successfully`);
   } catch (error) {
-    console.error('Video processing failed:', error);
-    await storage.updateVideoContent(videoId, {
-      status: 'failed'
+    console.error(`Error processing asset ${assetId}:`, error);
+    
+    // Mark asset as failed
+    await storage.updateAsset(assetId, {
+      status: 'failed',
     }, userId);
   }
 }
@@ -187,6 +214,641 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching product performance:", error);
       res.status(500).json({ message: "Failed to fetch product performance" });
+    }
+  });
+
+  // Asset routes
+  app.get('/api/assets', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const assets = await storage.getAssets(userId);
+      res.json(assets);
+    } catch (error) {
+      console.error("Error fetching assets:", error);
+      res.status(500).json({ message: "Failed to fetch assets" });
+    }
+  });
+
+  app.post('/api/assets/upload', isAuthenticated, upload.single('file'), async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const file = req.file;
+      
+      if (!file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const { title, caption, ctaText, ctaUrl } = req.body;
+      
+      if (!title) {
+        return res.status(400).json({ message: "Title is required" });
+      }
+
+      const assetType = file.mimetype.startsWith('video/') ? 'video' : 'image';
+      const format = path.extname(file.originalname).toLowerCase().slice(1);
+
+      // Create asset record
+      const asset = await storage.createAsset({
+        type: assetType,
+        storagePath: file.path,
+        title,
+        caption,
+        ctaText,
+        ctaUrl,
+        fileSize: file.size,
+        format,
+        status: 'processing',
+        tags: [],
+        userId,
+      });
+
+      // Process asset in background
+      processAssetInBackground(asset.id, file.path, assetType, userId);
+
+      res.json(asset);
+    } catch (error) {
+      console.error("Error uploading asset:", error);
+      res.status(500).json({ message: "Failed to upload asset" });
+    }
+  });
+
+  app.put('/api/assets/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const updateData = insertAssetSchema.partial().parse(req.body);
+      
+      const asset = await storage.updateAsset(id, updateData, userId);
+      res.json(asset);
+    } catch (error) {
+      console.error("Error updating asset:", error);
+      res.status(500).json({ message: "Failed to update asset" });
+    }
+  });
+
+  app.delete('/api/assets/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      // Get asset to delete files
+      const asset = await storage.getAsset(id, userId);
+      if (asset) {
+        // Delete files from filesystem
+        if (fs.existsSync(asset.storagePath)) {
+          fs.unlinkSync(asset.storagePath);
+        }
+        if (asset.thumbnailPath && fs.existsSync(asset.thumbnailPath)) {
+          fs.unlinkSync(asset.thumbnailPath);
+        }
+      }
+      
+      await storage.deleteAsset(id, userId);
+      res.json({ message: "Asset deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting asset:", error);
+      res.status(500).json({ message: "Failed to delete asset" });
+    }
+  });
+
+  // Serve uploaded files
+  app.get('/api/assets/:id/file', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const asset = await storage.getAsset(id, req.user?.claims?.sub);
+      
+      if (!asset || !fs.existsSync(asset.storagePath)) {
+        return res.status(404).json({ message: "Asset not found" });
+      }
+      
+      res.sendFile(path.resolve(asset.storagePath));
+    } catch (error) {
+      console.error("Error serving asset:", error);
+      res.status(500).json({ message: "Failed to serve asset" });
+    }
+  });
+
+  app.get('/api/assets/:id/thumbnail', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const asset = await storage.getAsset(id, req.user?.claims?.sub);
+      
+      if (!asset || !asset.thumbnailPath || !fs.existsSync(asset.thumbnailPath)) {
+        return res.status(404).json({ message: "Thumbnail not found" });
+      }
+      
+      res.sendFile(path.resolve(asset.thumbnailPath));
+    } catch (error) {
+      console.error("Error serving thumbnail:", error);
+      res.status(500).json({ message: "Failed to serve thumbnail" });
+    }
+  });
+
+  // Account routes (Social Media OAuth)
+  app.get('/api/accounts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const accounts = await storage.getAccounts(userId);
+      res.json(accounts);
+    } catch (error) {
+      console.error("Error fetching accounts:", error);
+      res.status(500).json({ message: "Failed to fetch accounts" });
+    }
+  });
+
+  app.post('/api/accounts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const accountData = insertAccountSchema.parse(req.body);
+      
+      const account = await storage.createAccount({
+        ...accountData,
+        userId,
+      });
+      
+      res.json(account);
+    } catch (error) {
+      console.error("Error creating account:", error);
+      res.status(500).json({ message: "Failed to create account" });
+    }
+  });
+
+  app.put('/api/accounts/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const updateData = insertAccountSchema.partial().parse(req.body);
+      
+      const account = await storage.updateAccount(id, updateData, userId);
+      res.json(account);
+    } catch (error) {
+      console.error("Error updating account:", error);
+      res.status(500).json({ message: "Failed to update account" });
+    }
+  });
+
+  app.delete('/api/accounts/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      await storage.deleteAccount(id, userId);
+      res.json({ message: "Account deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ message: "Failed to delete account" });
+    }
+  });
+
+  // OAuth handlers for different platforms
+  app.get('/api/oauth/:platform/authorize', isAuthenticated, async (req: any, res) => {
+    try {
+      const { platform } = req.params;
+      const userId = req.user.claims.sub;
+      
+      // Generate OAuth URLs based on platform
+      let authUrl = '';
+      
+      switch (platform) {
+        case 'instagram':
+          // Instagram Graph API OAuth (requires Meta App)
+          const instagramClientId = process.env.META_APP_ID;
+          const redirectUri = `${process.env.BASE_URL}/api/oauth/instagram/callback`;
+          authUrl = `https://www.facebook.com/v18.0/dialog/oauth?` +
+            `client_id=${instagramClientId}&` +
+            `redirect_uri=${encodeURIComponent(redirectUri)}&` +
+            `scope=instagram_basic,instagram_content_publish,pages_read_engagement&` +
+            `response_type=code&` +
+            `state=${userId}`;
+          break;
+          
+        case 'tiktok':
+          // TikTok Business API OAuth
+          const tiktokClientKey = process.env.TIKTOK_APP_ID;
+          const tiktokRedirectUri = `${process.env.BASE_URL}/api/oauth/tiktok/callback`;
+          authUrl = `https://business-api.tiktok.com/portal/auth?` +
+            `app_id=${tiktokClientKey}&` +
+            `redirect_uri=${encodeURIComponent(tiktokRedirectUri)}&` +
+            `state=${userId}`;
+          break;
+          
+        case 'youtube':
+          // Google/YouTube OAuth
+          const googleClientId = process.env.GOOGLE_CLIENT_ID;
+          const googleRedirectUri = `${process.env.BASE_URL}/api/oauth/youtube/callback`;
+          authUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
+            `client_id=${googleClientId}&` +
+            `redirect_uri=${encodeURIComponent(googleRedirectUri)}&` +
+            `scope=https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly&` +
+            `response_type=code&` +
+            `access_type=offline&` +
+            `state=${userId}`;
+          break;
+          
+        case 'reddit':
+          // Reddit API OAuth
+          const redditClientId = process.env.REDDIT_CLIENT_ID;
+          const redditRedirectUri = `${process.env.BASE_URL}/api/oauth/reddit/callback`;
+          authUrl = `https://www.reddit.com/api/v1/authorize?` +
+            `client_id=${redditClientId}&` +
+            `response_type=code&` +
+            `state=${userId}&` +
+            `redirect_uri=${encodeURIComponent(redditRedirectUri)}&` +
+            `duration=permanent&` +
+            `scope=submit,read`;
+          break;
+          
+        default:
+          return res.status(400).json({ message: "Unsupported platform" });
+      }
+      
+      res.json({ authUrl });
+    } catch (error) {
+      console.error("Error generating auth URL:", error);
+      res.status(500).json({ message: "Failed to generate auth URL" });
+    }
+  });
+
+  // OAuth callback handlers
+  app.get('/api/oauth/instagram/callback', async (req, res) => {
+    try {
+      const { code, state: userId } = req.query;
+      
+      if (!code || !userId) {
+        return res.status(400).send('Invalid OAuth callback');
+      }
+
+      // Exchange code for access token
+      const tokenResponse = await fetch('https://graph.facebook.com/v18.0/oauth/access_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: process.env.META_APP_ID!,
+          client_secret: process.env.META_APP_SECRET!,
+          redirect_uri: `${process.env.BASE_URL}/api/oauth/instagram/callback`,
+          code: code as string,
+        }),
+      });
+
+      const tokenData = await tokenResponse.json();
+      
+      if (tokenData.access_token) {
+        // Get Instagram Business Account info
+        const pageResponse = await fetch(
+          `https://graph.facebook.com/v18.0/me/accounts?access_token=${tokenData.access_token}`
+        );
+        const pageData = await pageResponse.json();
+        
+        if (pageData.data && pageData.data.length > 0) {
+          const page = pageData.data[0];
+          
+          // Get Instagram Business Account
+          const igResponse = await fetch(
+            `https://graph.facebook.com/v18.0/${page.id}?fields=instagram_business_account&access_token=${tokenData.access_token}`
+          );
+          const igData = await igResponse.json();
+          
+          if (igData.instagram_business_account) {
+            // Store account
+            await storage.createAccount({
+              platform: 'instagram',
+              accountId: igData.instagram_business_account.id,
+              accountName: page.name,
+              accessToken: tokenData.access_token,
+              tokenExpiresAt: tokenData.expires_in ? new Date(Date.now() + tokenData.expires_in * 1000) : null,
+              igBusinessId: igData.instagram_business_account.id,
+              metaPageId: page.id,
+              userId: userId as string,
+            });
+          }
+        }
+      }
+      
+      res.redirect('/?connected=instagram');
+    } catch (error) {
+      console.error('Instagram OAuth error:', error);
+      res.redirect('/?error=instagram_oauth_failed');
+    }
+  });
+
+  // Social Posts routes
+  app.get('/api/social-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const posts = await storage.getSocialPosts(userId);
+      res.json(posts);
+    } catch (error) {
+      console.error("Error fetching social posts:", error);
+      res.status(500).json({ message: "Failed to fetch social posts" });
+    }
+  });
+
+  app.post('/api/social-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const postData = insertSocialPostSchema.parse(req.body);
+      
+      const post = await storage.createSocialPost({
+        ...postData,
+        userId,
+      });
+      
+      res.json(post);
+    } catch (error) {
+      console.error("Error creating social post:", error);
+      res.status(500).json({ message: "Failed to create social post" });
+    }
+  });
+
+  app.put('/api/social-posts/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const updateData = insertSocialPostSchema.partial().parse(req.body);
+      
+      const post = await storage.updateSocialPost(id, updateData, userId);
+      res.json(post);
+    } catch (error) {
+      console.error("Error updating social post:", error);
+      res.status(500).json({ message: "Failed to update social post" });
+    }
+  });
+
+  app.delete('/api/social-posts/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      await storage.deleteSocialPost(id, userId);
+      res.json({ message: "Social post deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting social post:", error);
+      res.status(500).json({ message: "Failed to delete social post" });
+    }
+  });
+
+  // Publish post immediately
+  app.post('/api/social-posts/:id/publish', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      const post = await storage.getSocialPost(id, userId);
+      if (!post) {
+        return res.status(404).json({ message: "Post not found" });
+      }
+
+      // Queue for immediate publishing
+      await storage.createJob({
+        type: 'publish_post',
+        parameters: { postId: id },
+        priority: 1,
+        maxRetries: 3,
+        userId,
+      });
+
+      await storage.updateSocialPost(id, { status: 'publishing' }, userId);
+      
+      res.json({ message: "Post queued for publishing" });
+    } catch (error) {
+      console.error("Error publishing post:", error);
+      res.status(500).json({ message: "Failed to publish post" });
+    }
+  });
+
+  // Smart Link Generation & UTM Tracking routes
+  app.post('/api/links/generate', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const linkData = insertSmartLinkSchema.parse(req.body);
+      
+      // Generate UTM parameters
+      const utmParams = new URLSearchParams();
+      utmParams.append('utm_campaign', linkData.campaign);
+      utmParams.append('utm_source', linkData.source);
+      utmParams.append('utm_medium', linkData.medium);
+      if (linkData.content) utmParams.append('utm_content', linkData.content);
+      if (linkData.term) utmParams.append('utm_term', linkData.term);
+
+      // Create smart URL with UTM parameters
+      const smartUrl = linkData.originalUrl + (linkData.originalUrl.includes('?') ? '&' : '?') + utmParams.toString();
+      
+      // Store link for tracking
+      const link = await storage.createSmartLink({
+        ...linkData,
+        smartUrl,
+        userId,
+      });
+
+      res.json(link);
+    } catch (error) {
+      console.error("Error generating smart link:", error);
+      res.status(500).json({ message: "Failed to generate smart link" });
+    }
+  });
+
+  app.get('/api/links', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const links = await storage.getSmartLinks(userId);
+      res.json(links);
+    } catch (error) {
+      console.error("Error fetching smart links:", error);
+      res.status(500).json({ message: "Failed to fetch smart links" });
+    }
+  });
+
+  app.get('/api/links/:id/analytics', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      const analytics = await storage.getLinkAnalytics(id, userId);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching link analytics:", error);
+      res.status(500).json({ message: "Failed to fetch link analytics" });
+    }
+  });
+
+  // Track link clicks via shortCode (public endpoint)
+  app.get('/l/:shortCode', async (req, res) => {
+    try {
+      const { shortCode } = req.params;
+      const userAgent = req.headers['user-agent'] || '';
+      const referer = req.headers.referer || '';
+      const ip = req.ip || req.connection.remoteAddress || '';
+      
+      // Get the link by shortCode
+      const link = await storage.getSmartLinkByShortCode(shortCode);
+      if (!link) {
+        return res.status(404).json({ message: "Link not found" });
+      }
+      
+      // Record click
+      await storage.recordLinkClick({
+        linkId: link.id,
+        userAgent,
+        referer,
+        ipAddress: ip,
+        userId: link.userId,
+      });
+
+      // Redirect to the smart URL (original URL with UTM params)
+      res.redirect(302, link.smartUrl);
+    } catch (error) {
+      console.error("Error tracking link click:", error);
+      res.status(500).json({ message: "Failed to track link click" });
+    }
+  });
+
+  // Track link clicks by ID (public endpoint for analytics)
+  app.get('/api/track/:linkId', async (req, res) => {
+    try {
+      const { linkId } = req.params;
+      const userAgent = req.headers['user-agent'] || '';
+      const referer = req.headers.referer || '';
+      const ip = req.ip || req.connection.remoteAddress || '';
+      
+      // Get the link first to verify it exists
+      const link = await storage.getSmartLinkById(linkId);
+      if (!link) {
+        return res.status(404).json({ message: "Link not found" });
+      }
+      
+      // Record click
+      await storage.recordLinkClick({
+        linkId,
+        userAgent,
+        referer,
+        ipAddress: ip,
+        userId: link.userId, // Get userId from the link
+      });
+
+      // Redirect to the smart URL (original URL with UTM params)
+      res.redirect(302, link.smartUrl);
+    } catch (error) {
+      console.error("Error tracking link click:", error);
+      res.status(500).json({ message: "Failed to track link click" });
+    }
+  });
+
+  // Campaign Management routes
+  app.get('/api/campaigns', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const campaigns = await storage.getCampaigns(userId);
+      res.json(campaigns);
+    } catch (error) {
+      console.error("Error fetching campaigns:", error);
+      res.status(500).json({ message: "Failed to fetch campaigns" });
+    }
+  });
+
+  app.post('/api/campaigns', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const campaignData = insertCampaignSchema.parse(req.body);
+      
+      const campaign = await storage.createCampaign({
+        ...campaignData,
+        type: 'social', // Default type for autopilot campaigns
+        userId,
+      });
+      
+      res.json(campaign);
+    } catch (error) {
+      console.error("Error creating campaign:", error);
+      res.status(500).json({ message: "Failed to create campaign" });
+    }
+  });
+
+  app.put('/api/campaigns/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const updateData = insertCampaignSchema.partial().parse(req.body);
+      
+      const campaign = await storage.updateCampaign(id, updateData, userId);
+      res.json(campaign);
+    } catch (error) {
+      console.error("Error updating campaign:", error);
+      res.status(500).json({ message: "Failed to update campaign" });
+    }
+  });
+
+  app.delete('/api/campaigns/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      
+      await storage.deleteCampaign(id, userId);
+      res.json({ message: "Campaign deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting campaign:", error);
+      res.status(500).json({ message: "Failed to delete campaign" });
+    }
+  });
+
+  // Bulk posting scheduler endpoint
+  app.post('/api/schedule-bulk-posts', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { content, assetId, hashtags, accountIds, scheduleType, timeSlots } = req.body;
+      
+      if (!accountIds || accountIds.length === 0) {
+        return res.status(400).json({ message: "At least one account is required" });
+      }
+
+      const createdPosts = [];
+      
+      for (const accountId of accountIds) {
+        let scheduledFor = null;
+        
+        if (scheduleType === 'immediate') {
+          scheduledFor = new Date();
+        } else if (scheduleType === 'optimal') {
+          // Use optimal timing for each platform
+          const account = await storage.getAccount(accountId, userId);
+          if (account) {
+            // Set optimal posting time based on platform
+            const now = new Date();
+            const optimalHour = account.platform === 'instagram' ? 11 : 
+                               account.platform === 'tiktok' ? 18 :
+                               account.platform === 'youtube' ? 14 : 10;
+            scheduledFor = new Date(now.getFullYear(), now.getMonth(), now.getDate(), optimalHour, 0, 0);
+            // If optimal time has passed today, schedule for tomorrow
+            if (scheduledFor <= now) {
+              scheduledFor.setDate(scheduledFor.getDate() + 1);
+            }
+          }
+        } else if (scheduleType === 'staggered' && timeSlots?.length) {
+          // Use random time slot from provided slots
+          const randomSlot = timeSlots[Math.floor(Math.random() * timeSlots.length)];
+          scheduledFor = new Date(randomSlot);
+        }
+
+        const post = await storage.createPost({
+          content,
+          platforms: [accountId], // Convert account to platform array for new schema
+          assetId: assetId || null,
+          hashtags: hashtags || [],
+          scheduledFor,
+          status: scheduledFor ? 'scheduled' : 'draft',
+          userId,
+        });
+        
+        createdPosts.push(post);
+      }
+      
+      res.json({ 
+        message: "Posts scheduled successfully", 
+        count: createdPosts.length,
+        posts: createdPosts 
+      });
+    } catch (error) {
+      console.error("Error scheduling bulk posts:", error);
+      res.status(500).json({ message: "Failed to schedule bulk posts" });
     }
   });
 

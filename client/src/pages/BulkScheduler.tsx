@@ -20,7 +20,7 @@ import {
 import { Calendar, Clock, Zap, Users } from "lucide-react";
 import { SiInstagram, SiTiktok, SiYoutube, SiFacebook, SiX, SiLinkedin } from "react-icons/si";
 import Header from "@/components/Header";
-import type { SocialMediaAccount, VideoContent } from "@shared/schema";
+import type { Account, Asset, Campaign } from "@shared/sqlite-schema";
 
 export default function BulkScheduler() {
   const { toast } = useToast();
@@ -43,13 +43,18 @@ export default function BulkScheduler() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const { data: accounts } = useQuery<SocialMediaAccount[]>({
-    queryKey: ["/api/social-accounts"],
+  const { data: accounts } = useQuery<Account[]>({
+    queryKey: ["/api/accounts"],
     retry: false,
   });
 
-  const { data: videos } = useQuery<VideoContent[]>({
-    queryKey: ["/api/videos"],
+  const { data: assets } = useQuery<Asset[]>({
+    queryKey: ["/api/assets"],
+    retry: false,
+  });
+
+  const { data: campaigns } = useQuery<Campaign[]>({
+    queryKey: ["/api/campaigns"],
     retry: false,
   });
 
@@ -99,7 +104,7 @@ export default function BulkScheduler() {
     const formData = new FormData(e.currentTarget);
     const scheduleData = {
       content: formData.get('content') as string,
-      videoId: formData.get('videoId') as string || null,
+      assetId: formData.get('assetId') as string || null,
       hashtags: (formData.get('hashtags') as string)?.split(',').map(tag => tag.trim()).filter(Boolean) || [],
       accountIds: selectedAccounts,
       scheduleType,
@@ -140,8 +145,8 @@ export default function BulkScheduler() {
     }
   };
 
-  const activeAccounts = accounts?.filter(acc => acc.isActive) || [];
-  const readyVideos = videos?.filter(video => video.status === 'ready') || [];
+  const activeAccounts = accounts?.filter(acc => acc.status === 'active') || [];
+  const readyAssets = assets?.filter(asset => asset.status === 'ready') || [];
 
   return (
     <div className="space-y-6">
@@ -212,18 +217,21 @@ export default function BulkScheduler() {
                 />
               </div>
 
-              {/* Video Selection */}
+              {/* Asset Selection */}
               <div className="space-y-2">
-                <Label htmlFor="videoId">Video (Optional)</Label>
-                <Select name="videoId">
-                  <SelectTrigger data-testid="select-bulk-video">
-                    <SelectValue placeholder="Select video to attach (optional)" />
+                <Label htmlFor="assetId">Media Asset (Optional)</Label>
+                <Select name="assetId">
+                  <SelectTrigger data-testid="select-bulk-asset">
+                    <SelectValue placeholder="Select asset to attach (optional)" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No video</SelectItem>
-                    {readyVideos.map((video) => (
-                      <SelectItem key={video.id} value={video.id}>
-                        {video.title}
+                    <SelectItem value="">No asset</SelectItem>
+                    {readyAssets.map((asset) => (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        <div className="flex items-center space-x-2">
+                          {asset.type === 'video' ? '🎥' : '🖼️'}
+                          <span>{asset.title}</span>
+                        </div>
                       </SelectItem>
                     ))}
                   </SelectContent>
