@@ -8,11 +8,11 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex min-h-screen bg-background">
       <Sidebar />
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 flex flex-col">
         <Header />
-        <div className="p-6 overflow-y-auto h-full">
+        <div className="p-3 sm:p-6 flex-1 overflow-y-auto">
           {children}
         </div>
       </main>

@@ -86,13 +86,13 @@ export default function Dashboard() {
     }
   };
 
-  // Mock today's analytics - in real app this would come from API
+  // Analytics start at 0 until user generates real metrics
   const todayStats = {
-    todayRevenue: 127.50,
+    todayRevenue: 0,
     totalRevenue: stats?.totalRevenue || 0,
-    impressions: 12534,
-    clicks: 287,
-    conversions: 15
+    impressions: 0,
+    clicks: 0,
+    conversions: 0
   };
 
   return (
@@ -106,26 +106,26 @@ export default function Dashboard() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
             <div className="text-center">
-              <p className="text-2xl font-bold text-green-600">${todayStats.todayRevenue}</p>
-              <p className="text-sm text-muted-foreground">Today's Revenue</p>
+              <p className="text-xl sm:text-2xl font-bold text-green-600">${todayStats.todayRevenue}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground">Today's Revenue</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold">${todayStats.totalRevenue.toLocaleString()}</p>
-              <p className="text-sm text-muted-foreground">Total Revenue</p>
+              <p className="text-xl sm:text-2xl font-bold">${todayStats.totalRevenue.toLocaleString()}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground">Total Revenue</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold">{todayStats.impressions.toLocaleString()}</p>
-              <p className="text-sm text-muted-foreground">Impressions</p>
+              <p className="text-xl sm:text-2xl font-bold">{todayStats.impressions.toLocaleString()}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground">Impressions</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold">{todayStats.clicks.toLocaleString()}</p>
-              <p className="text-sm text-muted-foreground">Clicks</p>
+              <p className="text-xl sm:text-2xl font-bold">{todayStats.clicks.toLocaleString()}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground">Clicks</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold">{todayStats.conversions}</p>
-              <p className="text-sm text-muted-foreground">Conversions</p>
+              <p className="text-xl sm:text-2xl font-bold">{todayStats.conversions}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground">Conversions</p>
             </div>
           </div>
           <div className="mt-4 text-center">
@@ -146,16 +146,16 @@ export default function Dashboard() {
           <p className="text-sm text-muted-foreground">Post content instantly across all your connected social accounts</p>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
             {/* Post Video Button */}
             <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
               <DialogTrigger asChild>
-                <Button size="lg" className="h-20 flex-col gap-2 bg-red-600 hover:bg-red-700 text-white" data-testid="button-post-video">
-                  <Video className="w-6 h-6" />
+                <Button size="lg" className="h-16 sm:h-20 flex-col gap-1 sm:gap-2 bg-red-600 hover:bg-red-700 text-white text-sm sm:text-base" data-testid="button-post-video">
+                  <Video className="w-5 h-5 sm:w-6 sm:h-6" />
                   Post Video
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
+              <DialogContent className="w-[95vw] max-w-md mx-auto">
                 <DialogHeader>
                   <DialogTitle>Post Video</DialogTitle>
                   <DialogDescription>
@@ -210,12 +210,12 @@ export default function Dashboard() {
             {/* Post Image Button */}
             <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
               <DialogTrigger asChild>
-                <Button size="lg" className="h-20 flex-col gap-2 bg-green-600 hover:bg-green-700 text-white" data-testid="button-post-image">
-                  <Image className="w-6 h-6" />
+                <Button size="lg" className="h-16 sm:h-20 flex-col gap-1 sm:gap-2 bg-green-600 hover:bg-green-700 text-white text-sm sm:text-base" data-testid="button-post-image">
+                  <Image className="w-5 h-5 sm:w-6 sm:h-6" />
                   Post Image
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
+              <DialogContent className="w-[95vw] max-w-md mx-auto">
                 <DialogHeader>
                   <DialogTitle>Post Image</DialogTitle>
                   <DialogDescription>
@@ -272,8 +272,8 @@ export default function Dashboard() {
 
             {/* Create Campaign Button */}
             <Link href="/campaigns">
-              <Button size="lg" className="h-20 flex-col gap-2 bg-purple-600 hover:bg-purple-700 text-white w-full" data-testid="button-create-campaign">
-                <Megaphone className="w-6 h-6" />
+              <Button size="lg" className="h-16 sm:h-20 flex-col gap-1 sm:gap-2 bg-purple-600 hover:bg-purple-700 text-white w-full text-sm sm:text-base" data-testid="button-create-campaign">
+                <Megaphone className="w-5 h-5 sm:w-6 sm:h-6" />
                 Create Campaign
               </Button>
             </Link>
