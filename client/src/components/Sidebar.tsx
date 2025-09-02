@@ -1,6 +1,6 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
-import type { User as UserType } from "@shared/sqlite-schema";
 import { 
   Rocket, 
   BarChart3, 
@@ -16,11 +16,21 @@ import {
   Calendar,
   Upload,
   Key,
-  FileText
+  FileText,
+  ChevronDown,
+  ChevronRight,
+  Wrench
 } from "lucide-react";
 
-const navigation = [
+// Main navigation items (always visible)
+const mainNavigation = [
   { name: "Dashboard", href: "/", icon: BarChart3 },
+  { name: "Analytics", href: "/analytics", icon: TrendingUp },
+  { name: "Campaigns", href: "/campaigns", icon: Megaphone },
+];
+
+// Advanced tools (collapsible)
+const advancedTools = [
   { name: "Products", href: "/products", icon: Package },
   { name: "Assets", href: "/assets", icon: Upload },
   { name: "Videos", href: "/videos", icon: Video },
@@ -29,9 +39,7 @@ const navigation = [
   { name: "Caption Templates", href: "/caption-templates", icon: FileText },
   { name: "Bulk Scheduler", href: "/bulk-scheduler", icon: Calendar },
   { name: "Jobs", href: "/jobs", icon: Settings },
-  { name: "Analytics", href: "/analytics", icon: TrendingUp },
   { name: "Customers", href: "/customers", icon: Users },
-  { name: "Campaigns", href: "/campaigns", icon: Megaphone },
   { name: "Secrets", href: "/secrets", icon: Key },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -39,6 +47,36 @@ const navigation = [
 export default function Sidebar() {
   const [location] = useLocation();
   const { user } = useAuth();
+  const [advancedToolsOpen, setAdvancedToolsOpen] = useState(false);
+
+  // Check if any advanced tool is currently active to keep section open
+  const isAdvancedToolActive = advancedTools.some(tool => tool.href === location);
+  
+  // Auto-open advanced tools if current page is in that section
+  if (isAdvancedToolActive && !advancedToolsOpen) {
+    setAdvancedToolsOpen(true);
+  }
+
+  const renderNavItem = (item: typeof mainNavigation[0]) => {
+    const isActive = location === item.href;
+    const Icon = item.icon;
+    
+    return (
+      <Link key={item.name} href={item.href}>
+        <div
+          className={`flex items-center space-x-3 px-3 py-2 rounded-md transition-colors cursor-pointer ${
+            isActive 
+              ? "bg-primary text-primary-foreground" 
+              : "text-muted-foreground hover:text-foreground hover:bg-muted"
+          }`}
+          data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
+        >
+          <Icon className="w-5 h-5" />
+          <span>{item.name}</span>
+        </div>
+      </Link>
+    );
+  };
 
   return (
     <aside className="w-64 bg-card border-r border-border flex flex-col">
@@ -54,26 +92,34 @@ export default function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-2">
-        {navigation.map((item) => {
-          const isActive = location === item.href;
-          const Icon = item.icon;
+        {/* Main Navigation */}
+        {mainNavigation.map(renderNavItem)}
+        
+        {/* Advanced Tools Section */}
+        <div className="pt-4">
+          <button
+            onClick={() => setAdvancedToolsOpen(!advancedToolsOpen)}
+            className="flex items-center justify-between w-full px-3 py-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors"
+            data-testid="nav-advanced-tools-toggle"
+          >
+            <div className="flex items-center space-x-3">
+              <Wrench className="w-5 h-5" />
+              <span className="font-medium">Advanced Tools</span>
+            </div>
+            {advancedToolsOpen ? (
+              <ChevronDown className="w-4 h-4" />
+            ) : (
+              <ChevronRight className="w-4 h-4" />
+            )}
+          </button>
           
-          return (
-            <Link key={item.name} href={item.href}>
-              <div
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md transition-colors cursor-pointer ${
-                  isActive 
-                    ? "bg-primary text-primary-foreground" 
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                }`}
-                data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
-              >
-                <Icon className="w-5 h-5" />
-                <span>{item.name}</span>
-              </div>
-            </Link>
-          );
-        })}
+          {/* Advanced Tools Menu */}
+          {advancedToolsOpen && (
+            <div className="mt-2 ml-4 space-y-1 border-l border-border pl-4">
+              {advancedTools.map(renderNavItem)}
+            </div>
+          )}
+        </div>
       </nav>
 
       {/* User Profile */}

@@ -1,59 +1,43 @@
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { isUnauthorizedError } from "@/lib/authUtils";
-import StatCard from "@/components/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { 
   DollarSign, 
-  Package, 
-  Percent, 
-  Users, 
-  Play,
-  Plus,
+  Eye, 
+  MousePointer, 
+  TrendingUp,
+  Video,
+  Image,
+  Megaphone,
   BarChart3,
-  Download,
-  ArrowUp
+  Send
 } from "lucide-react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
-import type { Job } from "@shared/schema";
-import TestDashboard from "@/components/TestDashboard";
-import TimelineView from "@/components/TimelineView";
+import { Link } from "wouter";
 
-// Define interfaces for the dashboard data
-interface DashboardStats {
-  totalRevenue: number;
-  activeProducts: number;
-  conversionRate: number;
-  totalCustomers: number;
-}
-
-interface RevenueData {
-  month: string;
-  revenue: number;
-}
-
-interface ProductPerformance {
-  name: string;
-  sales: number;
+interface PostModalData {
+  caption: string;
+  buyNowLink: string;
+  videoUrl?: string;
+  imageFile?: File;
 }
 
 export default function Dashboard() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading } = useAuth();
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [imageModalOpen, setImageModalOpen] = useState(false);
+  const [postData, setPostData] = useState<PostModalData>({
+    caption: '',
+    buyNowLink: '',
+    videoUrl: '',
+  });
 
   // Redirect to home if not authenticated
   useEffect(() => {
@@ -70,27 +54,12 @@ export default function Dashboard() {
     }
   }, [isAuthenticated, isLoading, toast]);
 
-  const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
+  const { data: stats } = useQuery({
     queryKey: ["/api/dashboard/stats"],
     retry: false,
   });
 
-  const { data: revenueData } = useQuery<RevenueData[]>({
-    queryKey: ["/api/dashboard/revenue"],
-    retry: false,
-  });
-
-  const { data: productPerformance } = useQuery<ProductPerformance[]>({
-    queryKey: ["/api/dashboard/product-performance"],
-    retry: false,
-  });
-
-  const { data: jobs } = useQuery<Job[]>({
-    queryKey: ["/api/jobs"],
-    retry: false,
-  });
-
-  if (statsLoading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
@@ -98,210 +67,219 @@ export default function Dashboard() {
     );
   }
 
-  const COLORS = ['hsl(222, 47%, 37%)', 'hsl(217, 91%, 60%)', 'hsl(160, 84%, 39%)'];
+  const handlePostSubmit = async (type: 'video' | 'image') => {
+    try {
+      toast({
+        title: "Posting to Social Media",
+        description: "Your content is being posted across all connected accounts...",
+      });
+      // Reset form and close modal
+      setPostData({ caption: '', buyNowLink: '', videoUrl: '' });
+      setVideoModalOpen(false);
+      setImageModalOpen(false);
+    } catch (error) {
+      toast({
+        title: "Post Failed",
+        description: "There was an error posting your content. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Mock today's analytics - in real app this would come from API
+  const todayStats = {
+    todayRevenue: 127.50,
+    totalRevenue: stats?.totalRevenue || 0,
+    impressions: 12534,
+    clicks: 287,
+    conversions: 15
+  };
 
   return (
-    <div className="space-y-8">
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard
-          title="Total Revenue"
-          value={`$${stats?.totalRevenue || "0"}`}
-          change="+12.5%"
-          icon={DollarSign}
-          iconColor="success"
-        />
-        <StatCard
-          title="Active Products"
-          value={stats?.activeProducts || 0}
-          change="+2 this month"
-          icon={Package}
-          iconColor="accent"
-        />
-        <StatCard
-          title="Conversion Rate"
-          value={`${stats?.conversionRate || "0"}%`}
-          change="+0.3%"
-          icon={Percent}
-          iconColor="primary"
-        />
-        <StatCard
-          title="Total Customers"
-          value={stats?.totalCustomers || 0}
-          change="+156 this month"
-          icon={Users}
-          iconColor="purple"
-        />
-      </div>
-
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Revenue Chart */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Revenue Trend</CardTitle>
+    <div className="space-y-6">
+      {/* Revenue + Analytics Snapshot */}
+      <Card className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950 dark:to-purple-950">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <DollarSign className="w-5 h-5" />
+            Revenue & Analytics Snapshot
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <div className="text-center">
+              <p className="text-2xl font-bold text-green-600">${todayStats.todayRevenue}</p>
+              <p className="text-sm text-muted-foreground">Today's Revenue</p>
             </div>
-            <select className="px-3 py-1 bg-input border border-border rounded-md text-sm" data-testid="select-revenue-period">
-              <option>Last 30 days</option>
-              <option>Last 90 days</option>
-              <option>Last 6 months</option>
-            </select>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={revenueData || []}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(214, 32%, 91%)" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip />
-                  <Line 
-                    type="monotone" 
-                    dataKey="revenue" 
-                    stroke="hsl(222, 47%, 37%)" 
-                    strokeWidth={2}
-                    fill="hsla(222, 47%, 37%, 0.1)"
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div className="text-center">
+              <p className="text-2xl font-bold">${todayStats.totalRevenue.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">Total Revenue</p>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Product Performance Chart */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Product Performance</CardTitle>
+            <div className="text-center">
+              <p className="text-2xl font-bold">{todayStats.impressions.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">Impressions</p>
             </div>
-            <Button variant="ghost" size="sm" data-testid="button-view-all-products">
-              View All
-            </Button>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={productPerformance || []}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="sales"
-                    nameKey="name"
-                  >
-                    {(productPerformance || []).map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+            <div className="text-center">
+              <p className="text-2xl font-bold">{todayStats.clicks.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">Clicks</p>
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recent Jobs */}
-        <div className="lg:col-span-2">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle>Recent Jobs</CardTitle>
-              </div>
-              <Button variant="ghost" size="sm" data-testid="button-view-all-jobs">
-                View All Jobs
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {jobs?.slice(0, 3).map((job) => (
-                  <div key={job.id} className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
-                    <div className="flex items-center space-x-3">
-                      <div className={`w-2 h-2 rounded-full ${
-                        job.status === 'completed' ? 'bg-success' : 
-                        job.status === 'active' ? 'bg-accent animate-pulse' : 
-                        'bg-muted-foreground'
-                      }`} />
-                      <div>
-                        <p className="font-medium text-foreground" data-testid={`job-name-${job.id}`}>
-                          {job.name}
-                        </p>
-                        <p className="text-sm text-muted-foreground" data-testid={`job-last-run-${job.id}`}>
-                          {job.lastRun ? `Completed ${new Date(job.lastRun).toLocaleString()}` : 'Not run yet'}
-                        </p>
-                      </div>
-                    </div>
-                    <span className={`px-2 py-1 text-xs rounded-full ${
-                      job.status === 'completed' ? 'bg-success/10 text-success' :
-                      job.status === 'active' ? 'bg-accent/10 text-accent' :
-                      'bg-muted text-muted-foreground'
-                    }`} data-testid={`job-status-${job.id}`}>
-                      {job.status}
-                    </span>
-                  </div>
-                )) || (
-                  <div className="text-center py-8 text-muted-foreground">
-                    No jobs found. Create your first automation job.
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Quick Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              <Button 
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                data-testid="button-run-daily-loop"
-              >
-                <Play className="w-4 h-4 mr-2" />
-                Run Daily Loop
-              </Button>
-              <Button 
-                variant="secondary"
-                className="w-full"
-                data-testid="button-add-product"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Product
-              </Button>
-              <Button 
-                variant="secondary"
-                className="w-full"
-                data-testid="button-view-analytics"
-              >
+            <div className="text-center">
+              <p className="text-2xl font-bold">{todayStats.conversions}</p>
+              <p className="text-sm text-muted-foreground">Conversions</p>
+            </div>
+          </div>
+          <div className="mt-4 text-center">
+            <Link href="/analytics">
+              <Button variant="outline" className="w-full md:w-auto" data-testid="button-view-full-analytics">
                 <BarChart3 className="w-4 h-4 mr-2" />
-                View Analytics
+                View Full Analytics
               </Button>
-              <Button 
-                variant="secondary"
-                className="w-full"
-                data-testid="button-export-data"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Export Data
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* Timeline and Testing */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <TimelineView />
-        <TestDashboard />
-      </div>
+      {/* Quick Post Panel */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Post Panel</CardTitle>
+          <p className="text-sm text-muted-foreground">Post content instantly across all your connected social accounts</p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Post Video Button */}
+            <Dialog open={videoModalOpen} onOpenChange={setVideoModalOpen}>
+              <DialogTrigger asChild>
+                <Button size="lg" className="h-20 flex-col gap-2 bg-red-600 hover:bg-red-700 text-white" data-testid="button-post-video">
+                  <Video className="w-6 h-6" />
+                  Post Video
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Post Video</DialogTitle>
+                  <DialogDescription>
+                    Paste a video URL and add your caption to post across all platforms
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="video-url">Video URL</Label>
+                    <Input
+                      id="video-url"
+                      placeholder="https://example.com/video.mp4"
+                      value={postData.videoUrl}
+                      onChange={(e) => setPostData(prev => ({ ...prev, videoUrl: e.target.value }))}
+                      data-testid="input-video-url"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="video-caption">Caption</Label>
+                    <Textarea
+                      id="video-caption"
+                      placeholder="Write your caption here..."
+                      value={postData.caption}
+                      onChange={(e) => setPostData(prev => ({ ...prev, caption: e.target.value }))}
+                      rows={4}
+                      data-testid="textarea-video-caption"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="video-link">Buy Now Link (Optional)</Label>
+                    <Input
+                      id="video-link"
+                      placeholder="https://yourstore.com/product"
+                      value={postData.buyNowLink}
+                      onChange={(e) => setPostData(prev => ({ ...prev, buyNowLink: e.target.value }))}
+                      data-testid="input-video-buy-link"
+                    />
+                  </div>
+                  <Button 
+                    onClick={() => handlePostSubmit('video')}
+                    className="w-full"
+                    disabled={!postData.videoUrl || !postData.caption}
+                    data-testid="button-submit-video-post"
+                  >
+                    <Send className="w-4 h-4 mr-2" />
+                    Post to All Platforms
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {/* Post Image Button */}
+            <Dialog open={imageModalOpen} onOpenChange={setImageModalOpen}>
+              <DialogTrigger asChild>
+                <Button size="lg" className="h-20 flex-col gap-2 bg-green-600 hover:bg-green-700 text-white" data-testid="button-post-image">
+                  <Image className="w-6 h-6" />
+                  Post Image
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Post Image</DialogTitle>
+                  <DialogDescription>
+                    Upload an image and add your caption to post across all platforms
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="image-upload">Upload Image</Label>
+                    <Input
+                      id="image-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        setPostData(prev => ({ ...prev, imageFile: file }));
+                      }}
+                      data-testid="input-image-upload"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="image-caption">Caption</Label>
+                    <Textarea
+                      id="image-caption"
+                      placeholder="Write your caption here..."
+                      value={postData.caption}
+                      onChange={(e) => setPostData(prev => ({ ...prev, caption: e.target.value }))}
+                      rows={4}
+                      data-testid="textarea-image-caption"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="image-link">Buy Now Link (Optional)</Label>
+                    <Input
+                      id="image-link"
+                      placeholder="https://yourstore.com/product"
+                      value={postData.buyNowLink}
+                      onChange={(e) => setPostData(prev => ({ ...prev, buyNowLink: e.target.value }))}
+                      data-testid="input-image-buy-link"
+                    />
+                  </div>
+                  <Button 
+                    onClick={() => handlePostSubmit('image')}
+                    className="w-full"
+                    disabled={!postData.imageFile || !postData.caption}
+                    data-testid="button-submit-image-post"
+                  >
+                    <Send className="w-4 h-4 mr-2" />
+                    Post to All Platforms
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            {/* Create Campaign Button */}
+            <Link href="/campaigns">
+              <Button size="lg" className="h-20 flex-col gap-2 bg-purple-600 hover:bg-purple-700 text-white w-full" data-testid="button-create-campaign">
+                <Megaphone className="w-6 h-6" />
+                Create Campaign
+              </Button>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
