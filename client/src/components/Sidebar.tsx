@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
 import { 
   Rocket, 
   BarChart3, 
@@ -19,7 +20,8 @@ import {
   FileText,
   ChevronDown,
   ChevronRight,
-  Wrench
+  Wrench,
+  X
 } from "lucide-react";
 
 // Main navigation items (always visible)
@@ -44,7 +46,11 @@ const advancedTools = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
-export default function Sidebar() {
+interface SidebarProps {
+  onClose?: () => void;
+}
+
+export default function Sidebar({ onClose }: SidebarProps) {
   const [location] = useLocation();
   const { user } = useAuth();
   const [advancedToolsOpen, setAdvancedToolsOpen] = useState(false);
@@ -70,6 +76,7 @@ export default function Sidebar() {
               : "text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
           data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
+          onClick={onClose} // Close mobile menu when nav item is clicked
         >
           <Icon className="w-5 h-5" />
           <span>{item.name}</span>
@@ -82,11 +89,25 @@ export default function Sidebar() {
     <aside className="w-64 bg-card border-r border-border flex flex-col min-h-screen">
       {/* Header */}
       <div className="p-6 border-b border-border">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-            <Rocket className="w-4 h-4 text-primary-foreground" />
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+              <Rocket className="w-4 h-4 text-primary-foreground" />
+            </div>
+            <span className="text-lg font-semibold text-foreground">Virality Engine</span>
           </div>
-          <span className="text-lg font-semibold text-foreground">Virality Engine</span>
+          {/* Close button for mobile */}
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="md:hidden"
+              data-testid="button-close-mobile-menu"
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          )}
         </div>
       </div>
 

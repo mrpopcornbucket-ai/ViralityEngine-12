@@ -96,12 +96,12 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Revenue + Analytics Snapshot */}
       <Card className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950 dark:to-purple-950">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <DollarSign className="w-5 h-5" />
+        <CardHeader className="pb-3 sm:pb-6">
+          <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+            <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
             Revenue & Analytics Snapshot
           </CardTitle>
         </CardHeader>
@@ -141,9 +141,9 @@ export default function Dashboard() {
 
       {/* Quick Post Panel */}
       <Card>
-        <CardHeader>
-          <CardTitle>Quick Post Panel</CardTitle>
-          <p className="text-sm text-muted-foreground">Post content instantly across all your connected social accounts</p>
+        <CardHeader className="pb-3 sm:pb-6">
+          <CardTitle className="text-base sm:text-lg">Quick Post Panel</CardTitle>
+          <p className="text-xs sm:text-sm text-muted-foreground">Post content instantly across all your connected social accounts</p>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
