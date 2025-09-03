@@ -195,9 +195,12 @@ function getOptimalPostTime(platform: string): Date {
   return scheduledTime;
 }
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
-  apiVersion: "2025-08-27.basil",
-});
+// Initialize Stripe only if API key is provided
+const stripe = process.env.STRIPE_SECRET_KEY 
+  ? new Stripe(process.env.STRIPE_SECRET_KEY, {
+      apiVersion: "2025-08-27.basil",
+    })
+  : null;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   await setupAuth(app);
@@ -901,6 +904,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const { productId, quantity = 1 } = req.body;
       
+      if (!stripe) {
+        return res.status(500).json({ message: "Stripe not configured" });
+      }
+      
       const product = await storage.getProduct(productId, userId);
       if (!product) {
         return res.status(404).json({ message: "Product not found" });
@@ -943,6 +950,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Webhooks
   app.post('/webhooks/stripe', async (req, res) => {
     try {
+      if (!stripe) {
+        return res.status(500).json({ message: "Stripe not configured" });
+      }
+      
       const sig = req.headers['stripe-signature'];
       let event;
 
@@ -1504,7 +1515,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { amount, productId, customerId } = req.body;
       const userId = req.user.claims.sub;
 
-      if (!process.env.STRIPE_SECRET_KEY) {
+      if (!stripe) {
         return res.status(500).json({ message: "Stripe not configured" });
       }
 
@@ -1534,7 +1545,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "User not found" });
       }
 
-      if (!process.env.STRIPE_SECRET_KEY) {
+      if (!stripe) {
         return res.status(500).json({ message: "Stripe not configured" });
       }
 
