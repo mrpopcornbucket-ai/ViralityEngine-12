@@ -94,7 +94,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
               <Rocket className="w-4 h-4 text-primary-foreground" />
             </div>
-            <span className="text-lg font-semibold text-foreground">Virality Engine</span>
+            <span className="text-lg font-semibold text-foreground">Campaign Autopilot</span>
           </div>
           {/* Close button for mobile */}
           {onClose && (

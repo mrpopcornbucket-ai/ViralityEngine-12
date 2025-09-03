@@ -15,7 +15,7 @@ export default function Landing() {
               </div>
             </div>
             <h1 className="text-5xl font-bold text-foreground mb-6">
-              Virality Engine
+              Campaign Autopilot
             </h1>
             <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
               A self-sustaining marketing dashboard platform with product management, 
@@ -104,7 +104,7 @@ export default function Landing() {
             Ready to accelerate your growth?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Join thousands of businesses using Virality Engine to optimize their marketing and maximize revenue
+            Join thousands of businesses using Campaign Autopilot to optimize their marketing and maximize revenue
           </p>
           <Button 
             size="lg"

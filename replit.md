@@ -1,8 +1,8 @@
-# Virality Engine
+# Campaign Autopilot
 
 ## Overview
 
-Virality Engine is a comprehensive full-stack marketing dashboard platform built with React, Express, and PostgreSQL. The application provides product management, customer tracking, campaign management, revenue analytics, and integrated Stripe payment processing. It features a modern UI built with shadcn/ui components and includes authentication via Replit's OIDC system.
+Campaign Autopilot is a comprehensive full-stack marketing dashboard platform built with React, Express, and PostgreSQL. The application provides product management, customer tracking, campaign management, revenue analytics, and integrated Stripe payment processing. It features a modern UI built with shadcn/ui components and includes authentication via Replit's OIDC system.
 
 ## User Preferences
 

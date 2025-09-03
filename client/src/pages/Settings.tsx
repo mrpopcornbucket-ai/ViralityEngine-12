@@ -98,9 +98,9 @@ export default function Settings() {
                 </p>
               </div>
             </div>
-            
+
             <Separator />
-            
+
             <div className="space-y-3">
               <div>
                 <Label htmlFor="firstName">First Name</Label>
@@ -156,7 +156,7 @@ export default function Settings() {
                 data-testid="switch-email-notifications"
               />
             </div>
-            
+
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label htmlFor="push-notifications">Push Notifications</Label>
@@ -171,7 +171,7 @@ export default function Settings() {
                 data-testid="switch-push-notifications"
               />
             </div>
-            
+
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label htmlFor="weekly-reports">Weekly Reports</Label>
@@ -210,7 +210,7 @@ export default function Settings() {
                 </div>
                 <Badge className="bg-success/10 text-success">Connected</Badge>
               </div>
-              
+
               <div className="flex items-center justify-between p-3 border border-border rounded-lg">
                 <div className="flex items-center space-x-3">
                   <Mail className="w-5 h-5 text-muted-foreground" />
@@ -223,7 +223,7 @@ export default function Settings() {
                   Connect
                 </Button>
               </div>
-              
+
               <div className="flex items-center justify-between p-3 border border-border rounded-lg">
                 <div className="flex items-center space-x-3">
                   <Shield className="w-5 h-5 text-muted-foreground" />
@@ -270,7 +270,7 @@ export default function Settings() {
               />
             </div>
           </div>
-          
+
           <div className="flex items-center space-x-4 pt-4">
             <Button 
               onClick={handleSaveSettings}
